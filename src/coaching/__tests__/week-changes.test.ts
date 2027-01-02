@@ -216,6 +216,19 @@ describe('the load', () => {
     expect(proposal.changes[0].reason.numbers).toEqual(['mostLoadRisePerWeekLbsPerUnit']);
   });
 
+  it('goes up in the first week of a block, though the one before ended easy', () => {
+    const lifts = [
+      historyOf(PRESS, [
+        { on: addDays(WEEK_ONE, -14), lbs: 50 },
+        { on: addDays(WEEK_ONE, -7), lbs: 25, reps: 5 },
+        { on: WEEK_ONE, lbs: 50, reps: 10 },
+      ]),
+    ];
+    const proposal = ask({ lifts, finished: 1, today: addDays(WEEK_TWO, -1) });
+
+    expect(brief(proposal)).toEqual([`${PRESS} 55 each_unit`]);
+  });
+
   it('stays after a missed day, which is not a failed one', () => {
     const lifts = [historyOf(PRESS, [{ on: WEEK_ONE, lbs: 50, reps: 10 }])];
     const proposal = ask({ lifts });
@@ -497,6 +510,74 @@ describe('reps and sets', () => {
     expect(brief(ask({ lifts: [pressed({ reps: 10 })], reports }))).toEqual([
       `${PRESS} sets 3 to 2`,
     ]);
+  });
+
+  it('says "were" of a muscle with a plural name', () => {
+    const squat = { ...pressed(), exerciseId: 'cable-squat' };
+    const reports: LifterReport[] = [
+      { kind: 'recovery', muscle: 'quads', value: 'still_sore', on: WEEK_TWO },
+    ];
+    const { changes } = ask({ lifts: [squat], split: { Monday: ['cable-squat'] }, reports });
+
+    expect(changes[0]?.reason.text).toContain('Your quads were still sore');
+  });
+});
+
+describe('a load that is clearly too light', () => {
+  const sore: LifterReport = {
+    kind: 'recovery',
+    muscle: 'chest',
+    value: 'still_sore',
+    on: WEEK_TWO,
+  };
+  const light = pressed({ reps: 10, rir: 5 });
+  const FEWER = [`${PRESS} sets 3 to 2`];
+
+  it('goes up, and keeps its sets, though the muscle was still sore', () => {
+    const proposal = ask({ lifts: [light], reports: [sore] });
+
+    expect(brief(proposal)).toEqual([`${PRESS} 55 each_unit`]);
+    expect(proposal.changes[0]?.reason).toMatchObject({
+      code: 'load_too_light',
+      numbers: ['repsLeftWhenTooLight'],
+    });
+  });
+
+  it.each([
+    ['only 4 reps were left', pressed({ reps: 10, rir: 4 })],
+    ['nobody said how many were left', pressed({ reps: 10 })],
+    ['the sets ended below the top of the range', pressed({ reps: 9, rir: 6 })],
+  ])('does not count when %s', (_why, lift) => {
+    expect(brief(ask({ lifts: [lift], reports: [sore] }))).toEqual(FEWER);
+  });
+
+  it('does not count when one set of three was harder', () => {
+    const [first, last] = light.sessions;
+    const sets = last!.sets.map((set, at) => (at === 2 ? { ...set, statedRir: 3 } : set));
+    const lifts = [{ ...light, sessions: [first!, { ...last!, sets }] }];
+
+    expect(brief(ask({ lifts, reports: [sore] }))).toEqual(FEWER);
+  });
+
+  it('gives the set less to another lift for the sore muscle', () => {
+    const fly = { ...pressed(), exerciseId: 'cable-chest-fly' };
+    const split = { Monday: [PRESS, 'cable-chest-fly'] };
+    const changes = brief(ask({ lifts: [light, fly], split, reports: [sore] }));
+
+    expect([...changes].sort()).toEqual(['cable-chest-fly sets 3 to 2', `${PRESS} 55 each_unit`]);
+  });
+
+  it('adds no weight after pain on the lift', () => {
+    const hurt: LifterReport = { kind: 'joint', exerciseId: PRESS, sharp: false, on: WEEK_TWO };
+
+    expect(brief(ask({ lifts: [light], reports: [sore, hurt] }))).toEqual(FEWER);
+  });
+
+  it('adds no weight while the lifter is coming back', () => {
+    const base = inputOf({ lifts: [light], reports: [sore] });
+    const fatigue = { ...base.fatigue, reEntryActive: true };
+
+    expect(brief(proposeWeekChanges({ ...base, fatigue }))).toEqual(FEWER);
   });
 });
 

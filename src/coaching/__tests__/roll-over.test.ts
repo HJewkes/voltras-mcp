@@ -427,7 +427,7 @@ describe('offers', () => {
     const held = (blocksHeld: number) => offers({ priorities: [{ ...chest!, blocksHeld }] });
 
     expect(held(1)).toEqual([]);
-    expect(held(2)).toMatchObject([{ kind: 'change_priority', ref: 'chest' }]);
+    expect(held(2)).toMatchObject([{ kind: 'change_priority', ref: 'chest', held: 2 }]);
   });
 });
 

@@ -314,9 +314,15 @@ function setChanges(context: WeekContext, work: readonly LiftWork[]): SetsRead {
 
 const mostSets = ({ lift }: LiftWork): number => Math.max(...lift.rows.map(({ row }) => row.sets));
 
-/** A raise is given up before a cut in load is, and a lift with no change before either. */
-const dropOrder = ({ change, next }: LiftWork): number =>
-  change === null ? 0 : change.kind === 'reps' || next.isRise ? 1 : 2;
+/**
+ * A raise is given up before a cut in load is, and a lift with no change before either. A lift that
+ * is clearly too light keeps its raise: a set less would leave it too light for good.
+ */
+function dropOrder({ change, next, mayGrow }: LiftWork): number {
+  if (change === null) return 0;
+  const isRaise = change.kind === 'reps' || next.isRise;
+  return isRaise && !(next.isTooLight && mayGrow) ? 1 : 2;
+}
 
 /** One set off one lift for each muscle that was still sore at its next session. */
 function droppedSets(context: WeekContext, work: readonly LiftWork[]): ChangeOf<'sets'>[] {
@@ -331,7 +337,7 @@ function droppedSets(context: WeekContext, work: readonly LiftWork[]): ChangeOf<
       .filter((one) => mostSets(one) > 1 && dropOrder(one) < 2)
       .sort((a, b) => dropOrder(a) - dropOrder(b) || mostSets(b) - mostSets(a))[0]?.lift;
     if (lift === undefined) continue;
-    const text = `Your ${plain(muscle)} was still sore at the next session, so do a set less.`;
+    const text = `Your ${plain(muscle)} ${isPlural(muscle) ? 'were' : 'was'} still sore at the next session, so do a set less.`;
     const reason = reasonOf('set_dropped', text, ['setsDropped']);
     const at = lift.rows.reduce((best, one) => (one.row.sets > best.row.sets ? one : best));
     const step = -COACH_NUMBERS.setsDropped.value;
@@ -388,10 +394,13 @@ function addedSets(context: WeekContext, work: readonly LiftWork[]) {
   return { changes, unknowns };
 }
 
+/** Quads were; the chest was. */
+const isPlural = (muscle: TitanMuscleGroup): boolean => muscle.endsWith('s');
+
 const notSaid = (muscle: TitanMuscleGroup): Unknown => ({
   field: `recovery/${muscle}`,
   text: `Nobody has said how your ${plain(muscle)} recovered, so no set is added for it.`,
-  ask: `Had your ${plain(muscle)} recovered by its last session?`,
+  ask: `Had your ${plain(muscle)} recovered by ${isPlural(muscle) ? 'their' : 'its'} last session?`,
 });
 
 const withSets = (week: PlannedWeek, rowId: string, step: number): PlannedWeek => ({

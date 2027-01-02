@@ -300,7 +300,7 @@ Call it ONLY with an answer they gave after seeing it. `accepted` writes the who
 
 Close a block that is over or in its last week: how its goals, lifts and training days went, and the next block drafted from it, as plan.block.draft does.
 
-Writes nothing to the plan. ASK first how muscles recovered, and whether a lift hurt, is disliked or should change; send only what the lifter said as `reports`. Read out each of `offers`: on a yes, call again with `lightBlock` or `daysWanted`. Only `missed` is a miss. Answer with plan.block.answer_draft.
+Writes nothing to the plan. ASK first how muscles recovered, and whether a lift hurt, is disliked or should change; send only what the lifter said as `reports`. Read out each of `offers`: on a yes, call again with `lightBlock`, `daysWanted` or `changePriority`, beside all you sent before; say `priorityChange` before the yes. Only `missed` is a miss. Answer with plan.block.answer_draft.
 
 **Parameters**
 
@@ -314,6 +314,7 @@ Writes nothing to the plan. ASK first how muscles recovered, and whether a lift 
 - `startsOn` — `string`, optional.
 - `lightBlock` — `boolean`, optional.
 - `daysWanted` — `integer` (1–7), optional.
+- `changePriority` — `object`, optional.
 
 ## `plan.week.review`
 

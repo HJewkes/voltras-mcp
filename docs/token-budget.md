@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 85327 |
-| live-workout responses | 4488 |
-| live-workout push events | 8498 |
-| live-workout total | 12986 |
+| tools/list | 85443 |
+| live-workout responses | 4416 |
+| live-workout push events | 8497 |
+| live-workout total | 12913 |
 | sunday-sitting responses | 9594 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9594 |
@@ -94,7 +94,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.draft` | 1937 | 854 |
 | `plan.block.list_for_program` | 322 | 153 |
 | `plan.block.planning_brief` | 2652 | 760 |
-| `plan.block.roll_over` | 2796 | 1350 |
+| `plan.block.roll_over` | 3057 | 1466 |
 | `plan.block.schedule` | 1530 | 522 |
 | `plan.block.schedule_history` | 652 | 239 |
 | `plan.block.update` | 1110 | 411 |
@@ -196,7 +196,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5136 | 2547 | 159 |
+| `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |
