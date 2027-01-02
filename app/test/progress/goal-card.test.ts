@@ -19,10 +19,9 @@ test('a goal is met, behind or on track only when the source says so', () => {
   const status = (changed: Partial<LiftGoal>) => statusOf({ ...goal, ...changed });
 
   expect(status({ verdict: 'met', pace: null })).toBe('goal_met');
-  expect(status({ verdict: 'missed', pace: null })).toBe('behind');
   expect(status({ verdict: 'open', pace: 'on_track' })).toBe('on_track');
   expect(status({ verdict: 'open', pace: 'behind' })).toBe('behind');
-  for (const verdict of ['open', 'too_little_data', 'not_measurable'] as const) {
+  for (const verdict of ['open', 'missed', 'too_little_data', 'not_measurable'] as const) {
     expect(status({ verdict, pace: null })).toBeNull();
   }
 });

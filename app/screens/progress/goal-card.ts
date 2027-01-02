@@ -5,11 +5,13 @@ import { daysBetween, mondayOf } from '../../../src/ui/planner/dates';
 import { setText } from '../../../src/ui/planner/load-words';
 import type { BlockSummary, GoalsView, LiftGoal } from '../../../src/ui/planner/types';
 
-/** `null`: nobody judged it, or its best set counts something else, so titan's card does not fit. */
+/**
+ * `null`: titan's card does not fit. Nobody judged the goal, its best set counts something else, or
+ * it was missed, which titan has no status for: "Behind" is for a block that still runs.
+ */
 export function statusOf({ verdict, pace, best, target }: LiftGoal): GoalLiftStatus | null {
   if (best?.load?.reads !== target.load.reads) return null;
   if (verdict === 'met') return 'goal_met';
-  if (verdict === 'missed') return 'behind';
   return verdict === 'open' ? pace : null;
 }
 
@@ -61,7 +63,7 @@ export function goalCardProps(
       target: { metric: 'top_load_at_reps', reps: target.reps, load: lbs, unit: 'lb' },
       ...{ weekCount, status },
       ...(week === null ? {} : { currentWeek: week.index }),
-      ...(goal.verdict === 'open' ? {} : { state: goal.verdict === 'met' ? 'hit' : 'missed' }),
+      ...(goal.verdict === 'met' ? { state: 'hit' } : {}),
       latest: { reps: best.reps, load: best.load.lbs },
     },
     trend: {

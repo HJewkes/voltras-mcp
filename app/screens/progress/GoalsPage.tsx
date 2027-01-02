@@ -3,6 +3,7 @@ import { GoalCard, type GoalCardProps } from '@titan-design/react-ui/workout';
 import type { ReactElement } from 'react';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { Attendance, GoalsView, LiftGoal } from '../../../src/ui/planner/types';
 import { useFrameSize } from '../../src/frame/sizes';
@@ -60,12 +61,15 @@ function LiftGoals({ block, goals, week }: GoalsView): ReactElement | null {
   );
 }
 
-/** A goal nobody can judge yet is said in words: titan's card would show a dash for it. */
+/** A goal that titan's card does not fit is said in words. */
 function OneGoal(props: { goal: LiftGoal; card: GoalCardProps | null }): ReactElement {
   const { goal, card } = props;
   if (card !== null) return <GoalCard {...card} />;
   return (
-    <Panel title={goal.lift.name}>
+    <Panel
+      title={goal.lift.name}
+      side={goal.verdict === 'missed' && <Tag tone="warning">Missed</Tag>}
+    >
       <Words size={17}>{goalText(goal)}</Words>
     </Panel>
   );

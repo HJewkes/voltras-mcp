@@ -273,6 +273,19 @@ test('workouts done stand beside those planned, or alone when none were', async 
   expect(screen.getByText('3 done, none planned')).toBeOnTheScreen();
 });
 
+test.each([
+  ['Missed', '1 missed', { verdict: 'missed', pace: null }, 'Behind'],
+  ['Behind', '1 behind', { verdict: 'open', pace: 'behind' }, 'Missed'],
+] as const)('%s on the card goes with %s in the row', async (onCard, inRow, standing, other) => {
+  const [goal] = (await madeUp({ page: 'goals' })).goals;
+  const source = await goalsWith({ goals: [{ ...goal!, ...standing }] });
+  await open('/progress/goals', { source, size: 'wide' });
+
+  expect(screen.getByText(onCard)).toBeOnTheScreen();
+  expect(screen.getByText(inRow)).toBeOnTheScreen();
+  expect(screen.queryByText(other)).toBeNull();
+});
+
 test('a goal that counts both units together says so', async () => {
   await open('/progress/goals');
 
