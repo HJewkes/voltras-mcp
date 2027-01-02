@@ -198,8 +198,8 @@ describe('the next block', () => {
     ...ready(),
     offers: [],
     headlines: [
-      { title: 'Train light for 3 weeks', reason: { ...reason('a'), code: 'offer_light_block' } },
-      { title: 'Train 5 days a week', reason: { ...reason('b'), code: 'offer_more_days' } },
+      { title: 'Train light for 3 weeks', reason: reason('a'), taken: { kind: 'light_block' } },
+      { title: 'Train 5 days a week', reason: reason('b'), taken: { kind: 'days', to: 5 } },
       view.headlines[1],
     ],
   });
@@ -229,6 +229,15 @@ describe('the next block', () => {
     }
 
     const offer = { kind: 'light_block' };
+    expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'undo_offer', offer }]);
+  });
+
+  test('an undo sends back the offer the headline carries, with its day count', async () => {
+    const source = await open(taken());
+
+    await fireEvent.press(screen.getByLabelText('Undo: Train 5 days a week'));
+
+    const offer = { kind: 'days', to: 5 };
     expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'undo_offer', offer }]);
   });
 

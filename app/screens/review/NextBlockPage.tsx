@@ -18,7 +18,7 @@ import type {
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { Between, NotSaved, Tiles } from './parts';
-import { offerTitle, takenIn, takenOf } from './offers';
+import { offerTitle, takenOf } from './offers';
 import { useDecision, type Decision } from './use-decision';
 import { range, setsWords } from './words';
 
@@ -67,10 +67,9 @@ interface ChangeProps {
 }
 /** A change that came from a taken offer can be taken back until the block is approved. */
 function Change({ headline, view, decision }: ChangeProps) {
-  const { title, reason } = headline;
+  const { title, reason, taken } = headline;
   const why = <Why title={title} text={shortReason(reason)} />;
-  const taken = view.isApproved ? null : takenIn(headline, view.draft);
-  if (taken === null) return why;
+  if (taken === null || view.isApproved) return why;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <View style={{ flex: 1, minWidth: 0 }}>{why}</View>

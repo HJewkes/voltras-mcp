@@ -11,6 +11,7 @@ import type {
   PlanLoad,
   PlannerQuery,
   ReadLbs,
+  TakenOffer,
   TodayLift,
   TodayView,
   ViewOf,
@@ -319,6 +320,23 @@ function describeNextBlock(given: PlannerUnderTest): void {
       expect(after.isApproved).toBe(false);
       expect(after.draft.weeks).not.toEqual(before.draft.weeks);
       expect(after.offers.map(({ kind }) => kind)).not.toContain(offer.kind);
+    });
+
+    it('shows as taken on exactly one headline, as it was taken', async () => {
+      const { headlines, offers } = await proposed(given.blockEnd());
+      const offered = offers.flatMap((one): TakenOffer[] => {
+        if (one.kind === 'change_priority') return [];
+        return [one.kind === 'days' ? { kind: 'days', to: one.to } : { kind: one.kind }];
+      });
+      expect(headlines.flatMap(({ taken }) => taken ?? [])).toEqual([]);
+      expect(offered.length).toBeGreaterThan(0);
+
+      for (const offer of offered) {
+        const source = given.blockEnd();
+        await source.answer({ kind: 'take_offer', offer }, tap());
+        const after = await proposed(given.reopen(source));
+        expect(after.headlines.flatMap(({ taken }) => taken ?? [])).toEqual([offer]);
+      }
     });
 
     it('is refused once it is gone', async () => {

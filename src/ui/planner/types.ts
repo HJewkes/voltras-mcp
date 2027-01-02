@@ -449,7 +449,12 @@ export interface BlockEndView {
 
 export interface NextBlockView {
   /** The three or four things that change, each with its reason. */
-  readonly headlines: readonly { readonly title: string; readonly reason: Reason }[];
+  readonly headlines: readonly {
+    readonly title: string;
+    readonly reason: Reason;
+    /** The offer this change came from, as it was taken. `null`: the rules' own change. */
+    readonly taken: TakenOffer | null;
+  }[];
   readonly offers: readonly RolloverOffer[];
   readonly draft: DraftView;
   readonly isApproved: boolean;

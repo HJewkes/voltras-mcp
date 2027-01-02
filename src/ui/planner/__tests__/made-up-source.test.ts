@@ -211,6 +211,12 @@ describe('the end of a made-up block', () => {
       'offer_light_block',
       'offer_more_days',
     ]);
+    expect(headlines.map(({ taken }) => taken)).toEqual([
+      { kind: 'light_block' },
+      { kind: 'days', to: 5 },
+      null,
+      null,
+    ]);
     expect(weeks.map(({ kind }) => kind)).toEqual(['normal', 'normal', 'normal']);
   });
 
