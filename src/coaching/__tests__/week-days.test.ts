@@ -232,6 +232,70 @@ describe('a missed day with no room', () => {
   });
 });
 
+describe('a plan check on a free day', () => {
+  const PUSH = ['cable-chest-press', 'cable-chest-fly'];
+  const heavy = (weekday: Weekday): PlannedDay => ({
+    ...day(weekday, PUSH),
+    lifts: [row(PUSH[0], `${weekday}/press`, 5), row(PUSH[1], `${weekday}/fly`, 4)],
+  });
+  const [push, legs, secondPush] = [heavy('Monday'), day('Tuesday', LEGS), heavy('Wednesday')];
+
+  it('does not stop a move when the other heavy day is two dates away', () => {
+    const { changes } = ask({
+      days: [push, legs, secondPush],
+      today: 'Thursday',
+      trained: [{ day: legs }, { day: secondPush }],
+    });
+
+    expect(brief(changes)).toEqual([`${push.dayId} to ${dateIn('Friday')}`]);
+  });
+
+  it('stops a move that puts two heavy days on dates next to each other', () => {
+    const [friday, saturday] = [day('Friday', LEGS), heavy('Saturday')];
+    const { changes } = ask({
+      days: [push, friday, saturday],
+      today: 'Sunday',
+      trained: [{ day: friday }, { day: saturday }],
+    });
+
+    expect(changes[0].reason.code).toBe('missed_day_drops_breaks_plan_checks');
+  });
+
+  it('goes by the date a heavy day was trained on, not the one it was planned for', () => {
+    const { changes } = ask({
+      days: [push, legs, secondPush],
+      today: 'Sunday',
+      trained: [{ day: legs }, { day: secondPush, on: 'Saturday' }],
+    });
+
+    expect(changes[0].reason.code).toBe('missed_day_drops_breaks_plan_checks');
+  });
+
+  it('does not stop a move over a muscle the moved day does not train', () => {
+    const [arms, laterArms] = [day('Monday', ARMS), day('Wednesday', ARMS)];
+    const { changes } = ask({
+      days: [monday, arms, laterArms],
+      today: 'Thursday',
+      trained: [{ day: arms }, { day: laterArms }],
+    });
+
+    expect(brief(changes)).toEqual([`${monday.dayId} to ${dateIn('Thursday')}`]);
+  });
+
+  it('does not count another missed day as a day the muscle was trained', () => {
+    const first = day('Monday', ['cable-squat']);
+    const second = { ...first, dayId: 'second-monday' };
+    const thursday = day('Thursday', ['cable-squat']);
+    const { changes } = ask({
+      days: [first, second, thursday],
+      today: 'Saturday',
+      trained: [{ day: thursday }],
+    });
+
+    expect(brief(changes)).toEqual([`${first.dayId} to ${dateIn('Saturday')}`, 'drop_day']);
+  });
+});
+
 describe('what counts as missed', () => {
   it('is not a workout that was started and ended with no set done', () => {
     const { changes, kept } = ask({
