@@ -380,6 +380,8 @@ export interface Snapshot {
    * server or a hand-built test snapshot, which reads as true.
    */
   mayBeLoaded?: boolean;
+  /** A Connect tapped on any screen (VW-1303): the side it waits on, or null while it looks. */
+  connecting?: SnapshotResponse['connecting'];
   /** Units that are not connected and may hold a load (VW-1281). Absent on an older server. */
   rememberedLoads?: SnapshotResponse['rememberedLoads'];
   /** The server is about to end, and leaves any load on (VW-1281). */

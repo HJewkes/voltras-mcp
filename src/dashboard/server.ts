@@ -2583,6 +2583,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const remembered = state.rememberedLoads?.() ?? [];
   const { isStopping, mayLeaveLoadOn } = state;
   const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
+  const connecting = state.control?.connecting();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -2603,6 +2604,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
       ...guidance,
       control,
       mayBeLoaded,
+      connecting,
       rememberedLoads: remembered,
       isStopping,
       mayLeaveLoadOn,

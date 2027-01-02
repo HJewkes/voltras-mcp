@@ -286,7 +286,8 @@ describe('the Start button', () => {
     await start(workout([lift(0)]));
     await show(idle('none', { devices: [], workoutOffer: null }));
     expect(rail()).toContain('Lift 0');
-    expect(text('start-bar')).toBe('No unit is connected.');
+    expect(button('Start workout')).toBeNull();
+    expect(button('Connect')).not.toBeNull();
   });
 
   it('is not there for a workout the page is not showing', async () => {
