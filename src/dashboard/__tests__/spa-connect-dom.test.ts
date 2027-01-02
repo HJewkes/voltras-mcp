@@ -419,6 +419,16 @@ describe('on a day with nothing planned', () => {
     expect(sent).toEqual([]);
   });
 
+  it('has only a title above the bar, and says how to connect where there is no bar', async () => {
+    expect(text('empty-live-stage')).toContain('No Voltra connected');
+    expect(text('empty-live-stage')).not.toContain('Connect a Voltra');
+    await show(unplanned(['left']));
+    expect(text('empty-live-stage')).toContain('Waiting for a set');
+    expect(text('empty-live-stage')).not.toContain('MCP');
+    await show(unplanned([], { control: 'release' }));
+    expect(text('empty-live-stage')).toContain('Connect a Voltra');
+  });
+
   it('says the same while the units connect, and is gone once both are here', async () => {
     await press('Connect');
     expect(text('start-bar')).toBe('Looking for your units…');
