@@ -10,6 +10,7 @@ import type {
   FreeDay,
   LiftDay,
   LiftGain,
+  MuscleSets,
   PastWorkout,
   PastWorkoutSummary,
   PlanDay,
@@ -23,13 +24,16 @@ import { carriedLoad, DEFAULT_ANSWERS, usable } from './draft.js';
 import { lbsOf, liftFor, specFor } from './lifts.js';
 import {
   bestSingle,
+  inWeek,
   liftPoints,
   minutesOf,
   muscleSets,
+  setsDone,
   type LiftPoint,
   type Session,
   type SessionSet,
 } from './log.js';
+import type { TitanMuscleGroup } from '../../../exercises/muscle-map.js';
 import type { Year, YearBlock, YearDay, YearWeek } from './year.js';
 
 type Log = readonly Session[];
@@ -75,7 +79,28 @@ export function dressDay(day: YearDay, { log }: Pick<Year, 'log'>): PlanDay {
 export const dressWeek = (week: YearWeek, year: Year): PlanWeek => ({
   ...week,
   days: week.days.map((day) => dressDay(day, year)),
+  muscles: weekMuscles(week, week.startsOn, year).sort(
+    (a, b) => (b.planned ?? 0) - (a.planned ?? 0),
+  ),
 });
+
+/** Sets done and planned for each muscle in the week from `monday`. No plan: `undefined`. */
+export function weekMuscles(
+  plan: YearWeek | undefined,
+  monday: string,
+  { log }: Pick<Year, 'log'>,
+): MuscleSets[] {
+  const days = (plan?.days ?? []).filter(({ status }) => status !== 'skipped');
+  const planned = muscleSets(days.flatMap(({ rows }) => rows));
+  const done = muscleSets(setsDone(inWeek(log, monday)));
+  return [...new Set([...planned.keys(), ...done.keys()])].map((muscle) => ({
+    muscle,
+    done: done.get(muscle) ?? 0,
+    planned: plan === undefined ? null : (planned.get(muscle) ?? 0),
+  }));
+}
+export const mostFirst = (sets: Map<TitanMuscleGroup, number>) =>
+  [...sets].map(([muscle, count]) => ({ muscle, sets: count })).sort((a, b) => b.sets - a.sets);
 export function summaryOf({ weeks: _weeks, ...block }: YearBlock): BlockSummary {
   return block;
 }
@@ -87,21 +112,40 @@ export const dressSet = (liftId: string, { load, reps }: SessionSet): DoneSet =>
 });
 export const dressPoint = (liftId: string, point: LiftPoint): LiftDay => ({
   on: point.on,
+  sessionId: point.sessionId,
   sets: point.sets.map((set) => dressSet(liftId, set)),
-  top: dressSet(liftId, point.top),
+  top: point.top.load === 0 ? null : dressSet(liftId, point.top),
+  bestSingle: singleOf(liftId, point),
   isEasy: point.isEasy,
   isRecord: point.isRecord,
 });
+const singleOf = (liftId: string, { top }: LiftPoint) =>
+  top.load === 0 ? null : lbsOf(liftId, Math.round(bestSingle(top)));
 export const liftDays = (log: Log, liftId: string): LiftDay[] =>
   liftPoints(log, liftId).map((point) => dressPoint(liftId, point));
 
+function partOf(name: string): PastWorkoutSummary['part'] {
+  if (name.startsWith('Upper')) return 'upper';
+  if (name.startsWith('Lower')) return 'lower';
+  return name.startsWith('Whole body') ? 'full' : null;
+}
 export const sessionSummary = (session: Session): PastWorkoutSummary => {
   const { sessionId, on, name, minutes, isEasy, lifts } = session;
   const sets = lifts.reduce((sum, one) => sum + one.sets.length, 0);
-  return { sessionId, on, name, minutes, isEasy, sets };
+  return { sessionId, on, name, part: partOf(name), minutes, isEasy, sets };
 };
+function workOf({ lifts }: Session): Pick<PastWorkout, 'reps' | 'liftedLbs'> {
+  const sets = lifts.flatMap(({ liftId, sets: done }) => {
+    const each = specFor(liftId).kind === 'pair' ? 2 : 1;
+    return done.map(({ load, reps }) => ({ reps, load, lbs: load * reps * each }));
+  });
+  const reps = sets.reduce((sum, one) => sum + one.reps, 0);
+  const isKnown = sets.every(({ load }) => load > 0);
+  return { reps, liftedLbs: isKnown ? sets.reduce((sum, one) => sum + one.lbs, 0) : null };
+}
 export const dressSession = (session: Session): PastWorkout => ({
   ...sessionSummary(session),
+  ...workOf(session),
   lifts: session.lifts.map(({ liftId, sets }) => ({
     lift: liftFor(liftId),
     sets: sets.map((set) => dressSet(liftId, set)),

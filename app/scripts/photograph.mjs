@@ -49,7 +49,10 @@ function readHeading(heading) {
   const isFontLoaded = [...document.fonts].some(
     (face) => face.status === 'loaded' && fontFamily.includes(face.family.replaceAll('"', '')),
   );
-  return { fontFamily, fontWeight, color, isFontLoaded };
+  // A browser draws sheets beside the app, straight under the body.
+  const isThemeEverywhere =
+    getComputedStyle(document.body).getPropertyValue('--color-text-primary') !== '';
+  return { fontFamily, fontWeight, color, isFontLoaded, isThemeEverywhere };
 }
 
 /** Chromium sometimes refuses a capture on a busy computer, though the page is drawn. */
@@ -75,12 +78,13 @@ async function photograph(browser, url, { path: screen, title }, [size, viewport
   await page.goto(`${url}#/${screen}`);
   const heading = page.getByRole('heading', { name: title });
   await heading.waitFor();
-  const look = await heading.evaluate(readHeading);
+  const look = await heading.getByText(title).evaluate(readHeading);
   await capture(page, path.join(PHOTOS_DIR, `${name}.png`));
   await page.close();
   if (!look.isFontLoaded || !look.fontFamily.includes('Space Grotesk')) {
     errors.push(`the heading is not in titan's font: ${look.fontFamily}`);
   }
+  if (!look.isThemeEverywhere) errors.push("a sheet would have none of titan's colours");
   if (look.color === 'rgb(0, 0, 0)') errors.push("the heading does not have titan's colour");
   return errors.map((error) => `${name}: ${error}`);
 }
