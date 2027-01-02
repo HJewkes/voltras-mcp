@@ -523,6 +523,37 @@ describe('reps and sets', () => {
   });
 });
 
+describe('a sore muscle whose lift is planned below what was just lifted', () => {
+  const reports: LifterReport[] = [
+    { kind: 'recovery', muscle: 'chest', value: 'still_sore', on: WEEK_TWO },
+  ];
+  const climbed = pressed({ lbs: 55, reps: 10 });
+  const FLY = 'cable-chest-fly';
+
+  it('stays at what was lifted, and does not fall back to the plan', () => {
+    const { changes } = ask({ lifts: [climbed], reports });
+
+    expect(changes).toMatchObject([
+      { kind: 'load', to: { lbs: 55 }, reason: { code: 'load_waits_for_soreness' } },
+    ]);
+  });
+
+  it('leaves the set less to another lift for the muscle that would go up', () => {
+    const fly = { ...pressed({ reps: 10 }), exerciseId: FLY };
+    const proposal = ask({ lifts: [climbed, fly], split: { Monday: [PRESS, FLY] }, reports });
+
+    expect(brief(proposal).sort()).toEqual([`${FLY} sets 3 to 2`, `${PRESS} 60 each_unit`]);
+  });
+
+  it('does a set less when the lift hurt too', () => {
+    const hurt: LifterReport = { kind: 'joint', exerciseId: PRESS, sharp: false, on: WEEK_TWO };
+
+    expect(brief(ask({ lifts: [climbed], reports: [...reports, hurt] }))).toEqual([
+      `${PRESS} sets 3 to 2`,
+    ]);
+  });
+});
+
 describe('a load that is clearly too light', () => {
   const sore: LifterReport = {
     kind: 'recovery',
