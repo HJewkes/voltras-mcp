@@ -2,7 +2,7 @@
 // line, so a chart never draws training that was not done.
 
 import { addDays, mondayOf } from '../../../src/ui/planner/dates';
-import type { LiftDay, LoadReading, ReadLbs } from '../../../src/ui/planner/types';
+import type { LiftDay, LoadReading } from '../../../src/ui/planner/types';
 
 export interface ChartPoint {
   readonly on: string;
@@ -18,11 +18,8 @@ export interface LiftLine {
   readonly leftOut: number;
 }
 
-/** A lift day with the estimate the chart draws. */
-export type EstimatedDay = LiftDay & { readonly bestSingle: ReadLbs | null };
-
 /** `days` come oldest first. `from` is the first day shown; `null` shows them all. */
-export function liftLine(days: readonly EstimatedDay[], from: string | null): LiftLine {
+export function liftLine(days: readonly LiftDay[], from: string | null): LiftLine {
   const shown = days.filter(({ on }) => from === null || on >= from);
   const hard = shown.filter(({ isEasy }) => !isEasy);
   const reads = hard.findLast(({ bestSingle }) => bestSingle !== null)?.bestSingle?.reads ?? null;

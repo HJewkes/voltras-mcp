@@ -1,11 +1,11 @@
-import { liftLine, type EstimatedDay } from '../../screens/progress/chart-points';
-import type { ReadLbs } from '../../../src/ui/planner/types';
+import { liftLine } from '../../screens/progress/chart-points';
+import type { LiftDay, ReadLbs } from '../../../src/ui/planner/types';
 
 const eachUnit = (lbs: number): ReadLbs => ({ lbs, scale: 'each_unit', reads: 'each_unit' });
 const barTotal = (lbs: number): ReadLbs => ({ lbs, scale: 'bar_total', reads: 'bar_total' });
 
-function day(on: string, bestSingle: ReadLbs | null, isEasy = false): EstimatedDay {
-  return { on, sets: [], top: null, isEasy, isRecord: false, bestSingle } as EstimatedDay;
+function day(on: string, bestSingle: ReadLbs | null, isEasy = false): LiftDay {
+  return { on, sessionId: on, sets: [], top: null, isEasy, isRecord: false, bestSingle };
 }
 
 test('an easy week is left off the line and does not break it', () => {
