@@ -91,7 +91,8 @@ const targetsOf = (lift: Exercise): TitanMuscleGroup[] =>
  * the muscle list has nothing closer, so it is never the quad lift.
  */
 const trains = (lift: Exercise, muscle: TitanMuscleGroup): boolean =>
-  targetsOf(lift).includes(muscle) && !isProxyMapping(lift.muscleGroups[0] ?? '');
+  targetsOf(lift).includes(muscle) &&
+  lift.muscleGroups.some((group) => !isProxyMapping(group) && slugsOf(group).includes(muscle));
 
 function freeWeightOf(lift: Exercise): FreeWeight | null {
   const item = lift.equipment[0];
