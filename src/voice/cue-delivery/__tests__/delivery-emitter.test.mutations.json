@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the next focus after a set is cut to two words",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "nextSetPhrase(next))",
+      "replace": "focusPhrase(next, 'affirming'))",
+      "kills": ["names the next focus in a full sentence once the set has ended"]
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SAFETY_PHRASES } from '../../transcript-router.js';
+import { routeTranscript, SAFETY_PHRASES } from '../../transcript-router.js';
 import { CUE_FOCUS_IDS, type CueFocusId } from '../focus.js';
 import {
   FOCUS_PHRASES,
@@ -11,10 +11,14 @@ import {
 } from '../focus-phrases.js';
 
 const REGISTERS: readonly CueRegister[] = ['affirming', 'directive'];
-const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = ['affirming', 'directive', 'reinforcement'];
+const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = [...REGISTERS, 'nextSet', 'reinforcement'];
 
 const everyPhrase = CUE_FOCUS_IDS.flatMap((focusId) =>
   PHRASE_KINDS.map((kind) => ({ focusId, kind, phrase: FOCUS_PHRASES[focusId][kind] })),
+);
+
+const duringASet = everyPhrase.filter(({ kind }) =>
+  REGISTERS.some((register) => register === kind),
 );
 
 function escapeRegExp(text: string): string {
@@ -46,10 +50,17 @@ describe('cue focus phrases', () => {
   });
 
   // A "stop" said over a line is mostly missed, so a line under load is kept short (VW-173).
-  it.each(everyPhrase.filter(({ kind }) => kind !== 'reinforcement'))(
+  it.each(duringASet)(
     'keeps the $focusId $kind phrase, which can play during a set, to two words',
     ({ phrase }) => {
       expect(phrase.text.split(/\s+/).length).toBeLessThanOrEqual(2);
+    },
+  );
+
+  it.each(everyPhrase)(
+    'is not a command when the microphone hears the $focusId $kind phrase',
+    ({ phrase }) => {
+      expect(routeTranscript(phrase.text)).toEqual({ tier: 'ignore' });
     },
   );
 

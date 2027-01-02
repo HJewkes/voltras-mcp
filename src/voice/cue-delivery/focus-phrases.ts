@@ -24,6 +24,8 @@ export interface FocusPhrase {
 export interface FocusPhraseSet {
   affirming: FocusPhrase;
   directive: FocusPhrase;
+  /** After a set: the focus for the next one. */
+  nextSet: FocusPhrase;
   reinforcement: FocusPhrase;
 }
 
@@ -42,16 +44,19 @@ const REINFORCE_AFTER_RESOLVED: PhraseSource = {
 };
 
 // The affirming and directive lines can play while the lifter is under load. A "stop" said over
-// a line is mostly missed, so each is two words at most (VW-173). Reinforcement plays after the set.
+// a line is mostly missed, so each is two words at most (VW-173). The other two play after the set,
+// where a sentence says more.
 export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>>> = Object.freeze({
   full_range: Object.freeze({
     affirming: { text: 'Full reps.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Full range.', source: SHORT_NEAR_FAILURE },
+    nextSet: { text: 'Take every rep through your full range.', source: NEUTRAL_CORRECTION },
     reinforcement: { text: 'Good, your range held all set.', source: REINFORCE_AFTER_RESOLVED },
   }),
   control_lowering: Object.freeze({
     affirming: { text: 'Steady down.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Control down.', source: SHORT_NEAR_FAILURE },
+    nextSet: { text: 'Control the weight on the way down.', source: NEUTRAL_CORRECTION },
     reinforcement: {
       text: 'Good, nice control on the way down.',
       source: REINFORCE_AFTER_RESOLVED,
@@ -60,6 +65,7 @@ export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>
   smooth_drive: Object.freeze({
     affirming: { text: 'Drive smoothly.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Smooth drive.', source: SHORT_NEAR_FAILURE },
+    nextSet: { text: 'Drive up in one smooth push.', source: NEUTRAL_CORRECTION },
     reinforcement: { text: 'Good, that drive stayed smooth.', source: REINFORCE_AFTER_RESOLVED },
   }),
 });
@@ -67,6 +73,11 @@ export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>
 /** The one phrase for a focus in a register; the same call always returns the same text. */
 export function focusPhrase(focusId: CueFocusId, register: CueRegister): string {
   return FOCUS_PHRASES[focusId][register].text;
+}
+
+/** The post-set line that names the focus for the next set. */
+export function nextSetPhrase(focusId: CueFocusId): string {
+  return FOCUS_PHRASES[focusId].nextSet.text;
 }
 
 /** The post-set line for a focus that has stopped reading as a fault. */

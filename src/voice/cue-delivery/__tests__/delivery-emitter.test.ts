@@ -12,7 +12,7 @@ import {
   type SpeakRequest,
 } from '../delivery-emitter.js';
 import { readSetFaults } from '../focus-select.js';
-import { focusPhrase } from '../focus-phrases.js';
+import { focusPhrase, nextSetPhrase } from '../focus-phrases.js';
 import {
   ended,
   reps,
@@ -139,6 +139,14 @@ describe('DeliveryEmitter', () => {
     const pre = h.records.filter((r) => r.setId === 'work' && r.interval === 'pre');
     expect(pre.map((r) => r.line.kind)).toEqual(['announcement', 'focus']);
     expect(h.spoken.at(-1)).toEqual({ text: AFFIRMING, source: 'focus', interrupt: false });
+  });
+
+  it('names the next focus in a full sentence once the set has ended', async () => {
+    const h = harness();
+    await warmUp(h);
+
+    const post = h.records.filter((r) => r.interval === 'post' && r.line.kind === 'focus');
+    expect(post.map((r) => r.text)).toEqual([nextSetPhrase('full_range')]);
   });
 
   it('switches later reminders to the directive phrase once velocity loss fires', async () => {

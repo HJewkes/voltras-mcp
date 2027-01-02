@@ -23,7 +23,7 @@ import {
   type LedgerEntry,
   type LedgerRisk,
 } from './budget.js';
-import { focusPhrase, reinforcementPhrase } from './focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase } from './focus-phrases.js';
 import { readSetFaults } from './focus-select.js';
 import {
   beginSet,
@@ -220,7 +220,7 @@ export class DeliveryEmitter {
     const next = this.nextFocus(slotSet);
     return [
       ...(reinforced === null ? [] : [focusCandidate(reinforced, reinforcementPhrase(reinforced))]),
-      ...(next === null ? [] : [focusCandidate(next, focusPhrase(next, 'affirming'))]),
+      ...(next === null ? [] : [focusCandidate(next, nextSetPhrase(next))]),
       ...this.announcement(decision),
     ];
   }

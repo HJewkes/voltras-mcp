@@ -9,6 +9,15 @@
       "kills": [
         "keeps the 'control_lowering' 'affirming' phrase, which can play during a set, to two words"
       ]
+    },
+    {
+      "name": "a reminder holds a load command",
+      "file": "src/voice/cue-delivery/focus-phrases.ts",
+      "find": "'Steady down.'",
+      "replace": "'Down five.'",
+      "kills": [
+        "is not a command when the microphone hears the 'control_lowering' 'affirming' phrase"
+      ]
     }
   ]
 }
