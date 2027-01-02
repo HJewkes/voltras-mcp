@@ -3,6 +3,8 @@
 
 import { type VersionLogEvent } from './versions/version-store.js';
 
+export type CopyKind = 'nightly' | 'nas';
+
 export type ServerLogEvent =
   | VersionLogEvent
   | { readonly event: 'listening'; readonly port: number }
@@ -17,6 +19,14 @@ export type ServerLogEvent =
     }
   /** The proxy in front is set up wrongly, or something else reached the port. */
   | { readonly event: 'proxy_refused'; readonly check: string }
+  | {
+      readonly event: 'copy_made';
+      readonly copy: CopyKind;
+      readonly versions: number;
+      readonly bytes: number;
+    }
+  | { readonly event: 'old_copies_removed'; readonly count: number }
+  | { readonly event: 'copy_failed'; readonly copy: CopyKind; readonly error: string }
   | { readonly event: 'device_paired'; readonly deviceId: string }
   /** `error` is the kind of error and its code, not its message, which could quote anything. */
   | { readonly event: 'request_failed'; readonly route: string; readonly error: string };

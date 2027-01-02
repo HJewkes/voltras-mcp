@@ -472,8 +472,8 @@ Every other control route is a command: one `POST` for one thing a tap may do be
 **[Connect](#connect), [Start workout](#start-workout), [End workout](#end-workout),
 [Next exercise](#next-exercise), [Apply planned load](#apply-planned-load) and
 [Step the load](#step-the-load)**. The live page has buttons for the three workout commands
-(`src/dashboard/spa/control/WorkoutButtons.tsx`), and the start screen has one for connecting
-(`src/dashboard/spa/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
+(`src/dashboard/spa/control/WorkoutButtons.tsx`), and one for connecting, with or without a
+planned workout (`src/dashboard/spa/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -608,6 +608,9 @@ finished sets and the exercise it was on. Every unit the workout used must be co
 sends nothing to a unit**, so it also runs while a load is still on, and a remembered load still
 counts as one. A set that was open when the server died was never stored. It is not made up:
 `mayHaveLostSet` says that there may have been one, and `false` does not prove that there was none.
+
+The start screen shows Continue from it (`src/dashboard/spa/control/Unfinished.tsx`). While `blocked`
+is set, Continue cannot be tapped and its `message` is on the screen. End workout is always there.
 
 `result` is the same as for End workout below, with `mayHaveLostSet`.
 

@@ -136,7 +136,8 @@ describe('a workout on two units, cut off after two sets', () => {
   });
 
   it('waits for a unit that is not connected, and names it', async () => {
-    expect((await offer())?.blocked).toMatchObject({ error: 'unit_missing' });
+    const both = 'Connect every unit it used, then continue.';
+    expect((await offer())?.blocked).toEqual({ error: 'unit_missing', message: both });
     plugIn('left');
     const message = 'Connect the right unit, then continue.';
     expect((await offer())?.blocked).toEqual({ error: 'unit_missing', message });

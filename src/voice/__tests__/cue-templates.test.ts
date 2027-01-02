@@ -115,6 +115,11 @@ describe('CUE_CATALOG slot contract', () => {
     }
   });
 
+  // A "stop" said over a line is mostly missed, so a line under load lasts one word (VW-173).
+  it.each(['target_hit', 'slowdown'] as const)('every %s line is one word', (category) => {
+    expect(CUE_CATALOG[category].filter((line) => !/^\p{L}+\.$/u.test(line))).toEqual([]);
+  });
+
   it('set_intro offers at least one ordinal-only-or-simpler option', () => {
     const playable = CUE_CATALOG.set_intro.filter((t) => !templateSlots(t).includes('weight'));
     expect(playable.length).toBeGreaterThan(0);

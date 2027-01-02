@@ -20,7 +20,9 @@ import { type DashboardModel } from './model';
 import { formatMass } from './mass';
 import { BarLoadCaption } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
+import { canConnectUnplanned } from '../control/connect-view';
 import { isWorkoutBusy, workoutStore } from '../control/workout-taps';
+import { dashboardStore } from '../store';
 import { LATEST_SESSION, routeHash } from '../routing';
 import {
   IDLE_BAR_LOAD_HEIGHT,
@@ -161,11 +163,18 @@ function IdleFatigueCard({ width, height }: { width: number; height: number }): 
 }
 
 /** The idle-copy variant for the current model — the three cases of VW-68, unchanged. */
-function idleCopy(model: DashboardModel, disconnected: boolean) {
+function idleCopy(
+  model: DashboardModel,
+  disconnected: boolean,
+  hasConnectBar: boolean,
+): { icon: typeof BluetoothIcon; title: string; description?: string } {
   if (disconnected) {
+    const title = 'No Voltra connected';
+    // The bar below says how to connect.
+    if (hasConnectBar) return { icon: BluetoothIcon, title };
     return {
       icon: BluetoothIcon,
-      title: 'No Voltra connected',
+      title,
       description:
         'Connect a Voltra — live velocity, tempo and fatigue appear here once a set begins.',
     };
@@ -179,11 +188,7 @@ function idleCopy(model: DashboardModel, disconnected: boolean) {
       description: 'Start the first set — live velocity, tempo and fatigue will appear here.',
     };
   }
-  return {
-    icon: DumbbellIcon,
-    title: 'Waiting for a set',
-    description: 'Start a set on the machine or from the MCP to see live velocity here.',
-  };
+  return { icon: DumbbellIcon, title: 'Waiting for a set' };
 }
 
 /** The idle copy on a stage too short for titan's `EmptyState`: the same words, no icon. */
@@ -288,7 +293,8 @@ export function EmptyLiveView({
   // connection = unknown ⇒ do NOT claim disconnected; the shell owns the authoritative banner.
   const disconnected = connection?.connected === false;
   const barLoad = hasLoadOnCard ? null : knownBarLoad;
-  const copy = idleCopy(model, disconnected);
+  const hasConnectBar = useStore(dashboardStore, (s) => canConnectUnplanned(s.snapshot));
+  const copy = idleCopy(model, disconnected, hasConnectBar);
   const { icon, description } = copy;
   const title = isBrief && session.hasSession ? session.exerciseName : copy.title;
 

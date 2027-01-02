@@ -1,0 +1,148 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "Continue sends no id",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "sendCommand('continue-workout', { id })",
+      "replace": "sendCommand('continue-workout', {})",
+      "kills": ["a workout that can go on has Continue in place of Start, and goes on with one tap"]
+    },
+    {
+      "name": "a second tap is sent too",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "if (workoutStore.getState().isSending || isLocked(lockStore.getState())) return;\n  workoutStore.setState({ question: null, notice: null });",
+      "replace": "if (isLocked(lockStore.getState())) return;\n  workoutStore.setState({ question: null, notice: null });",
+      "kills": ["a workout that can go on is sent once, however often it is tapped"]
+    },
+    {
+      "name": "Continue ignores the phone lock",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "if (workoutStore.getState().isSending || isLocked(lockStore.getState())) return;\n  workoutStore.setState({ question: null, notice: null });",
+      "replace": "if (workoutStore.getState().isSending) return;\n  workoutStore.setState({ question: null, notice: null });",
+      "kills": ["on a phone has Continue, Connect and End behind one lock"]
+    },
+    {
+      "name": "End does not say which workout",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "sendCommand('end-workout', { unfinishedId: question.unfinishedId })",
+      "replace": "sendCommand('end-workout')",
+      "kills": ["with a unit missing can be ended with no unit at all"]
+    },
+    {
+      "name": "an End question outlives its workout",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "[bootId, sessionId, unfinishedId, ",
+      "replace": "[bootId, sessionId, ",
+      "kills": ["with a unit missing drops the End question when the workout is no longer that one"]
+    },
+    {
+      "name": "Continue can be tapped while a unit is missing",
+      "file": "src/dashboard/spa/control/Unfinished.tsx",
+      "find": "isSending || workout.blocked !== null",
+      "replace": "isSending",
+      "kills": [
+        "with a unit missing says which one, with Connect and End beside a Continue that cannot be tapped"
+      ]
+    },
+    {
+      "name": "the reason is left out",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "[...view.notes, blocked.message]",
+      "replace": "view.notes",
+      "kills": [
+        "with a unit missing says which one, with Connect and End beside a Continue that cannot be tapped"
+      ]
+    },
+    {
+      "name": "End is left out on a wide screen",
+      "file": "src/dashboard/spa/control/Unfinished.tsx",
+      "find": "{!isBelow && end}",
+      "replace": "",
+      "kills": ["a workout that can go on has Continue in place of Start, and goes on with one tap"]
+    },
+    {
+      "name": "End is left out on a phone",
+      "file": "src/dashboard/spa/control/Unfinished.tsx",
+      "find": "below={isBelow ? end : null}",
+      "replace": "",
+      "kills": ["on a phone has Continue, Connect and End behind one lock"]
+    },
+    {
+      "name": "a lost set is not mentioned",
+      "file": "src/dashboard/spa/control/Unfinished.tsx",
+      "find": "workout.mayHaveLostSet &&",
+      "replace": "false &&",
+      "kills": ["a workout that can go on says that a set may be lost, only when one may be"]
+    },
+    {
+      "name": "Continue shows where a screen may not change a workout",
+      "file": "src/dashboard/spa/control/unfinished-view.ts",
+      "find": "snapshot === null || !allowsWorkout(snapshot)",
+      "replace": "snapshot === null",
+      "kills": ["a workout that can go on is not offered where a screen may not change a workout"]
+    },
+    {
+      "name": "a guest's workout reads as the lifter's own",
+      "file": "src/dashboard/spa/control/unfinished-view.ts",
+      "find": "  if (isGuest) return LINES.unfinishedGuest.text;\n",
+      "replace": "",
+      "kills": ["with no plan to show says that a guest's is a guest's"]
+    },
+    {
+      "name": "with no plan there is no way to continue",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "offeredWorkout(snapshot) === null && ",
+      "replace": "false && ",
+      "kills": [
+        "with no plan to show has a card that names an unplanned workout",
+        "with no plan to show says that a guest's is a guest's"
+      ]
+    },
+    {
+      "name": "the finished sets are not counted",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": " + (cutOff?.setsDone ?? 0)",
+      "replace": "",
+      "kills": ["a workout that can go on counts its finished sets, and its time so far"]
+    },
+    {
+      "name": "the sets left count the finished ones",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "planned - (cutOff?.setsDone ?? 0)",
+      "replace": "planned",
+      "kills": ["a workout that can go on counts its finished sets, and its time so far"]
+    },
+    {
+      "name": "the clock starts again",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "cutOff === null ? nowMs : Date.parse(cutOff.startedAt)",
+      "replace": "nowMs",
+      "kills": ["a workout that can go on counts its finished sets, and its time so far"]
+    },
+    {
+      "name": "an old workout can be continued",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "workout?.canContinue === true",
+      "replace": "workout != null",
+      "kills": [
+        "a workout that stopped hours ago can only be ended, beside Start for the next one",
+        "a workout that stopped hours ago can be ended with no unit connected"
+      ]
+    },
+    {
+      "name": "an old workout has no End while nothing is connected",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "<ConnectAlone {...{ view, isPhone, beside, below }} />",
+      "replace": "<ConnectAlone {...{ view, isPhone, beside: choices, below }} />",
+      "kills": ["a workout that stopped hours ago can be ended with no unit connected"]
+    },
+    {
+      "name": "a missing unit is told twice",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "blocked === null || isSaid ?",
+      "replace": "blocked === null ?",
+      "kills": ["with a unit missing says it once when Connect has just failed"]
+    }
+  ]
+}

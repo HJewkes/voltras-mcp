@@ -487,73 +487,43 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   },
   "cue.slowdown.1": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Velocity down \${pct} percent. Stay tight.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Brace.",
   },
   "cue.slowdown.2": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "That rep was \${pct} percent slower. Reset.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Tight.",
   },
   "cue.slowdown.3": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Down \${pct} percent — make each rep count.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Push.",
   },
   "cue.slowdown.4": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Rep \${rep} slowed — control it.",
-  },
-  "cue.slowdown.5": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Losing speed on rep \${rep}. Brace.",
-  },
-  "cue.slowdown.6": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Speed’s dropping — keep every rep clean.",
-  },
-  "cue.slowdown.7": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Reports a slowdown the set measured; the urging around it is our wording.",
-    "text": "Bar speed fading. Finish strong.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Drive.",
   },
   "cue.target-hit.1": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "That’s your \${target} — bonus reps now.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Target.",
   },
   "cue.target-hit.2": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "Target \${target} hit at \${actual}. Keep going.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Bonus.",
   },
   "cue.target-hit.3": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "\${actual} reps — you cleared \${target}.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "Extra.",
   },
   "cue.target-hit.4": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "Goal reached: \${target}. Everything now is extra.",
-  },
-  "cue.target-hit.5": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "You hit \${target}. Free reps from here.",
-  },
-  "cue.target-hit.6": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "\${target} down. Push for more.",
-  },
-  "cue.target-hit.7": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Motivational wording written for the voice layer; no corpus or paper claim sets any of it.",
-    "text": "Past \${target} now — \${actual} and climbing.",
+    "sourceRef": "Marks a target or slowdown the set measured; the word for it is ours.",
+    "text": "More.",
   },
   "live.arm-source.default": {
     "sourceKind": "owner-ruling",
@@ -1220,6 +1190,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "{{sets}} done.",
   },
+  "live.workout.ask-end-earlier": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End the earlier workout?",
+  },
   "live.workout.ask-next": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
@@ -1255,6 +1230,16 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Look at this screen before you try again.",
   },
+  "live.workout.continue": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Continue",
+  },
+  "live.workout.continue-no-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Continuing does not change the load.",
+  },
   "live.workout.control-off": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
@@ -1274,6 +1259,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Tap End workout again.",
+  },
+  "live.workout.end-earlier": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End earlier one",
   },
   "live.workout.ended": {
     "sourceKind": "engineering-default",
@@ -1325,10 +1315,20 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "A unit may still be loaded. Use the unit's controls.",
   },
+  "live.workout.may-have-lost-set": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "If a set was open when Voltras stopped, it was not saved.",
+  },
   "live.workout.move-again": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Tap Next exercise again to finish.",
+  },
+  "live.workout.never-ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "An earlier workout was never ended.",
   },
   "live.workout.next": {
     "sourceKind": "engineering-default",
@@ -1430,10 +1430,40 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Today's workout",
   },
+  "live.workout.too-old": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This workout stopped hours ago. End it instead.",
+  },
   "live.workout.try-again": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Try again, or ask the coach.",
+  },
+  "live.workout.unfinished": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{name}} is not finished.",
+  },
+  "live.workout.unfinished-guest": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A guest's workout is not finished.",
+  },
+  "live.workout.unfinished-shown": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This workout is not finished.",
+  },
+  "live.workout.unit-missing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A unit this workout used is not connected.",
+  },
+  "live.workout.unit-unclear": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "It is not known which unit this workout was on.",
   },
   "live.workout.unlock": {
     "sourceKind": "engineering-default",

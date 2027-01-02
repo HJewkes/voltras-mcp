@@ -8,7 +8,10 @@ import { TODAY_LINES, WORKOUT_LINES as LINES } from '../../../coach-copy/dashboa
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { HEADING, Line } from '../control/card-parts';
 import { StartOrConnect } from '../control/Connect';
+import { canConnectUnplanned } from '../control/connect-view';
 import { TodaysList } from '../control/TodaysList';
+import { unfinishedWorkout } from '../control/unfinished-view';
+import { workoutStore } from '../control/workout-taps';
 import { dashboardStore } from '../store';
 import { useIsWideViewport } from '../use-viewport';
 import { ChangedBlock, LastTimeBlock, MusclesBlock } from './blocks';
@@ -38,7 +41,7 @@ export function StartScreen({
           <Look {...{ today, isPhone }} />
         </View>
       </div>
-      <StartBar {...{ today, isPhone, pad }} />
+      <StartBar workoutId={today.id} isPhone={isPhone} />
     </View>
   );
 }
@@ -97,28 +100,40 @@ function Column({ isWide, children }: { isWide: boolean; children: ReactNode }):
   return <View style={{ gap: 14, ...(isWide ? { flex: 1, minWidth: 0 } : {}) }}>{children}</View>;
 }
 
+/**
+ * The same bar on a day with nothing planned (VW-1305): Connect until both units are here, and never
+ * Start. A start that is offered or asked about, and a workout a restart cut off, each have their
+ * own card on the page, and that card has Connect (VW-1282).
+ */
+export function ConnectBar({ isPhone }: { isPhone: boolean }): ReactElement | null {
+  const canConnect = useStore(dashboardStore, (s) => canConnectUnplanned(s.snapshot));
+  const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
+  const isCutOff = useStore(dashboardStore, (s) => unfinishedWorkout(s.snapshot) !== null);
+  return canConnect && !isAsked && !isCutOff ? (
+    <StartBar workoutId={null} isPhone={isPhone} />
+  ) : null;
+}
+
 /** Pinned under the scroll, so Start and Connect need no scrolling however much is above it. */
 function StartBar({
-  today,
+  workoutId,
   isPhone,
-  pad,
 }: {
-  today: TodaysWorkout;
+  workoutId: string | null;
   isPhone: boolean;
-  pad: number;
 }): ReactElement {
   return (
     <View
       testID="start-bar"
       style={{
-        paddingHorizontal: pad,
+        paddingHorizontal: isPhone ? 16 : 20,
         paddingVertical: 12,
         gap: 8,
         borderTopWidth: 1,
         borderColor: HAIRLINE,
       }}
     >
-      <StartOrConnect workoutId={today.id} isPhone={isPhone} />
+      <StartOrConnect {...{ workoutId, isPhone }} />
     </View>
   );
 }

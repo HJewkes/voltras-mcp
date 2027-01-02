@@ -130,6 +130,15 @@
       "kills": [
         "a workout on two units, cut off after two sets can be ended without continuing, at its last rep and with no unit connected"
       ]
+    },
+    {
+      "name": "with both units missing only one is named",
+      "file": "src/control/continue-workout.ts",
+      "find": "other === undefined ? missing.slotId : undefined",
+      "replace": "missing.slotId",
+      "kills": [
+        "a workout on two units, cut off after two sets waits for a unit that is not connected, and names it"
+      ]
     }
   ]
 }

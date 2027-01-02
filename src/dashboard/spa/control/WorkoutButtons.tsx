@@ -14,14 +14,14 @@ import { HoldButton } from './HoldButton';
 import { ask, cancelQuestion, confirmQuestion, workoutStore } from './workout-taps';
 import { noticeWords } from './workout-words';
 
-interface Size {
+export interface Size {
   button: number;
   buttonText: number;
   question: number;
 }
 export const START_WIDE: Size = { button: 84, buttonText: 28, question: 26 };
 export const START_PHONE: Size = { button: 72, buttonText: 22, question: 21 };
-const LIST: Size = { button: 68, buttonText: 20, question: 20 };
+export const LIST: Size = { button: 68, buttonText: 20, question: 20 };
 
 /** What a tap could start, or null while a workout or a set is open. */
 export function offeredWorkout(
@@ -73,26 +73,28 @@ export function StartWorkoutCard({
 }
 
 /**
- * The Start button, or its question. Only for the workout the page is showing. `beside` shares its
- * row and its lock, and is there without it.
+ * The Start button, or its question. Only for the workout the page is showing. `beside` and `below`
+ * share its lock, and are there without it.
  */
 export function StartControl({
   workoutId,
   isPhone,
   beside = [],
+  below = null,
 }: {
-  workoutId: string;
+  workoutId: string | null;
   isPhone: boolean;
   beside?: ReactElement[];
+  below?: ReactElement | null;
 }): ReactElement | null {
   const offer = useStore(dashboardStore, (s) => offeredWorkout(s.snapshot));
   const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
   const size = isPhone ? START_PHONE : START_WIDE;
   if (isAsked) return <Question size={size} />;
-  if (offer?.id === workoutId) return <StartButton {...{ offer, size, beside }} />;
-  if (beside.length === 0) return null;
+  if (offer?.id === workoutId) return <StartButton {...{ offer, size, beside, below }} />;
+  if (beside.length === 0 && below === null) return null;
   return (
-    <Guarded size={size} hint={LINES.unlockHint.text}>
+    <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
       {beside}
     </Guarded>
   );
@@ -102,14 +104,16 @@ function StartButton({
   offer,
   size,
   beside = [],
+  below = null,
 }: {
   offer: NonNullable<Snapshot['workoutOffer']>;
   size: Size;
   beside?: ReactElement[];
+  below?: ReactElement | null;
 }): ReactElement {
   return (
     <>
-      <Guarded size={size} hint={LINES.unlockHint.text}>
+      <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
         <BigButton
           label={LINES.start.text}
           tone="brand"
@@ -209,21 +213,30 @@ export function WorkoutNoticeCard({ isPhone }: { isPhone: boolean }): ReactEleme
   );
 }
 
-const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
+export const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
-/** The buttons, or "Unlock" in their place on a locked phone. */
+/** The buttons, with any in a row `below` them, or "Unlock" in their place on a locked phone. */
 export function Guarded({
   size,
   hint,
+  below = null,
   children,
 }: {
   size: Size;
   hint: string;
+  below?: ReactElement | null;
   children: ReactNode;
 }): ReactElement {
   const isShut = useStore(lockStore, isLocked);
   const isHolding = useStore(workoutStore, (s) => s.isHolding);
-  if (!isShut) return <Row>{children}</Row>;
+  if (!isShut) {
+    return (
+      <View style={{ gap: 10 }}>
+        <Row>{children}</Row>
+        {below !== null && <Row>{below}</Row>}
+      </View>
+    );
+  }
   return (
     <Row>
       <HoldButton
@@ -239,7 +252,15 @@ export function Guarded({
   );
 }
 
-function Question({ size, setsDone = '' }: { size: Size; setsDone?: string }): ReactElement | null {
+export function Question({
+  size,
+  setsDone = '',
+  askEnd = LINES.askEnd.text,
+}: {
+  size: Size;
+  setsDone?: string;
+  askEnd?: string;
+}): ReactElement | null {
   const { question, isSending } = useStore(workoutStore);
   if (question === null) return null;
   const words = {
@@ -256,7 +277,7 @@ function Question({ size, setsDone = '' }: { size: Size; setsDone?: string }): R
       yes: LINES.yesNext.text,
     },
     end: {
-      title: LINES.askEnd.text,
+      title: askEnd,
       detail: fillSlots(LINES.askEndDetail.text, { sets: setsDone }),
       yes: LINES.yesEnd.text,
     },
@@ -297,7 +318,13 @@ function NoticeLines(): ReactElement | null {
   );
 }
 
-function Card({ isPhone, children }: { isPhone: boolean; children: ReactNode }): ReactElement {
+export function Card({
+  isPhone,
+  children,
+}: {
+  isPhone: boolean;
+  children: ReactNode;
+}): ReactElement {
   return (
     <View style={{ paddingHorizontal: isPhone ? 16 : 20, paddingVertical: isPhone ? 16 : 20 }}>
       <Surface

@@ -140,6 +140,26 @@ describe('which muscles count as specialized', () => {
     ]);
   });
 
+  it.each([
+    ['side_delts', 'side_delts'],
+    ['Side Delts', 'side_delts'],
+    ['upper-back', 'upper_back'],
+    ['lats', 'lats'],
+  ])('keeps a specialization declared as "%s"', (ref, slug) => {
+    expect(specializedMuscles([muscle(ref, 'specialize')])).toEqual([slug]);
+  });
+
+  it('warns on one side-delt lift when side delts are specialized by name', () => {
+    const warnings = lintSpecializedMuscleExercises({
+      exercises: [exercise('lateral-raise', 'side_delts')],
+      specialized: specializedMuscles([muscle('side_delts', 'specialize')]),
+      tier: 'intermediate',
+      confidence: 'confident',
+    });
+
+    expect(warnings).toMatchObject([{ muscleGroup: 'side_delts', observed: 1, floor: 2 }]);
+  });
+
   it('ignores a lift priority and a whole-body ref', () => {
     const lift = { ...muscle('cable-row', 'specialize'), kind: 'lift' as const };
 

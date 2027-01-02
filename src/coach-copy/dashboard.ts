@@ -348,6 +348,58 @@ export const WORKOUT_LINES = {
     'This starts recording. It puts no load on the units.',
     WORKOUT_WORDS,
   ),
+  continue: engineeringDefault('live.workout.continue', 'Continue', WORKOUT_WORDS),
+  continueNoLoad: engineeringDefault(
+    'live.workout.continue-no-load',
+    'Continuing does not change the load.',
+    WORKOUT_WORDS,
+  ),
+  unfinished: engineeringDefault(
+    'live.workout.unfinished',
+    '{{name}} is not finished.',
+    WORKOUT_WORDS,
+  ),
+  unfinishedShown: engineeringDefault(
+    'live.workout.unfinished-shown',
+    'This workout is not finished.',
+    WORKOUT_WORDS,
+  ),
+  unfinishedGuest: engineeringDefault(
+    'live.workout.unfinished-guest',
+    "A guest's workout is not finished.",
+    WORKOUT_WORDS,
+  ),
+  neverEnded: engineeringDefault(
+    'live.workout.never-ended',
+    'An earlier workout was never ended.',
+    WORKOUT_WORDS,
+  ),
+  mayHaveLostSet: engineeringDefault(
+    'live.workout.may-have-lost-set',
+    'If a set was open when Voltras stopped, it was not saved.',
+    WORKOUT_WORDS,
+  ),
+  endEarlier: engineeringDefault('live.workout.end-earlier', 'End earlier one', WORKOUT_WORDS),
+  askEndEarlier: engineeringDefault(
+    'live.workout.ask-end-earlier',
+    'End the earlier workout?',
+    WORKOUT_WORDS,
+  ),
+  unitMissing: engineeringDefault(
+    'live.workout.unit-missing',
+    'A unit this workout used is not connected.',
+    WORKOUT_WORDS,
+  ),
+  unitUnclear: engineeringDefault(
+    'live.workout.unit-unclear',
+    'It is not known which unit this workout was on.',
+    WORKOUT_WORDS,
+  ),
+  tooOld: engineeringDefault(
+    'live.workout.too-old',
+    'This workout stopped hours ago. End it instead.',
+    WORKOUT_WORDS,
+  ),
   yesStart: engineeringDefault('live.workout.yes-start', 'Start', WORKOUT_WORDS),
   next: engineeringDefault('live.workout.next', 'Next exercise', WORKOUT_WORDS),
   askNext: engineeringDefault('live.workout.ask-next', 'Move to the next exercise?', WORKOUT_WORDS),
