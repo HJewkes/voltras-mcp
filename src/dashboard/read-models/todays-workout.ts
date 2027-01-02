@@ -14,6 +14,7 @@ import { readLiftUnits } from '../../plan/lift-units.js';
 import type { ServerState } from '../../state/server-state.js';
 import type {
   StoredPlannedExercise,
+  StoredSet,
   StoredTrainingBlock,
   StoredWorkoutTemplate,
   SessionStore,
@@ -148,7 +149,7 @@ async function readLast(
   store: SessionStore,
   exerciseId: string,
   now: Date,
-): Promise<LastSession | null> {
+): Promise<LastSession<StoredSet> | null> {
   try {
     return await readLastSession(store, exerciseId, now.toISOString());
   } catch (err) {

@@ -31,7 +31,7 @@ import {
   type TitanMuscleGroup,
 } from '../../exercises/muscle-map.js';
 import { localDate } from '../../analytics/training-days.js';
-import type { StoredSet } from '../../store/types.js';
+import type { SetHead } from '../../store/types.js';
 import { effortKeyOf } from '../../store/effort-count.js';
 import { dayFrequencyCredit, type SlugAttribution } from '../../exercises/muscle-attribution.js';
 import {
@@ -164,7 +164,7 @@ export interface MuscleWeekRows {
    * function applies the authoritative date/purpose/ownership/source filter, so
    * the caller never has to duplicate that rule.
    */
-  sets: readonly StoredSet[];
+  sets: readonly SetHead[];
   catalog: MuscleCatalogLookup;
   /** Any instant inside the week to report. The route's `?weekStart=` lands here. */
   now: Date;
@@ -193,7 +193,7 @@ interface MuscleTallies {
 const add = (map: Map<TitanMuscleGroup, number>, muscle: TitanMuscleGroup, n: number) =>
   map.set(muscle, (map.get(muscle) ?? 0) + n);
 
-function countInWeek(tallies: MuscleTallies, set: StoredSet, rows: SlugAttribution[]): void {
+function countInWeek(tallies: MuscleTallies, set: SetHead, rows: SlugAttribution[]): void {
   const effort = effortKeyOf(set);
   if (tallies.counted.has(effort)) return;
   tallies.counted.add(effort);

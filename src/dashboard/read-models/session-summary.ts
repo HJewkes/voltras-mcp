@@ -248,7 +248,7 @@ function liftsIn(session: StoredSession, all: StoredSet[]): Lift[] {
  * that has sets.
  */
 export function groupExerciseIds(
-  sets: readonly StoredSet[],
+  sets: readonly Pick<StoredSet, 'exerciseId'>[],
   sessionExerciseId: string | undefined,
 ): (string | null)[] {
   const seen: string[] = [];
