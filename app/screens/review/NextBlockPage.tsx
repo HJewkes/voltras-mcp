@@ -14,11 +14,11 @@ import type {
   DraftLiftView,
   DraftView,
   NextBlockView,
-  TakenOffer,
 } from '../../../src/ui/planner/types';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { Between, NotSaved, Tiles } from './parts';
+import { offerTitle, takenIn, takenOf } from './offers';
 import { useDecision, type Decision } from './use-decision';
 import { range, setsWords } from './words';
 
@@ -37,8 +37,8 @@ export function NextBlockPage({ view }: { view: NextBlockView }) {
         <View style={{ gap: 14 }}>
           <Panel title="What changes and why">
             {headlines.length === 0 && <Words isDim>Nothing changes.</Words>}
-            {headlines.map(({ title, reason }) => (
-              <Why key={title} title={title} text={shortReason(reason)} />
+            {headlines.map((headline) => (
+              <Change key={headline.title} headline={headline} view={view} decision={decision} />
             ))}
           </Panel>
           {offers.length > 0 && (
@@ -60,27 +60,30 @@ export function NextBlockPage({ view }: { view: NextBlockView }) {
   );
 }
 
-function offerTitle(offer: RolloverOffer): string {
-  switch (offer.kind) {
-    case 'light_block':
-      return `Take a light block of ${offer.weeks} weeks`;
-    case 'change_priority':
-      return 'Change what comes first';
-    case 'days':
-      return `Train ${offer.to} days a week, not ${offer.from}`;
-  }
+interface ChangeProps {
+  headline: NextBlockView['headlines'][number];
+  view: NextBlockView;
+  decision: Decision;
 }
-
-/** `null`: shown only, as the rules cannot take it as a choice yet. */
-function takenOf(offer: RolloverOffer): TakenOffer | null {
-  switch (offer.kind) {
-    case 'light_block':
-      return { kind: 'light_block' };
-    case 'days':
-      return { kind: 'days', to: offer.to };
-    case 'change_priority':
-      return null;
-  }
+/** A change that came from a taken offer can be taken back until the block is approved. */
+function Change({ headline, view, decision }: ChangeProps) {
+  const { title, reason } = headline;
+  const why = <Why title={title} text={shortReason(reason)} />;
+  const taken = view.isApproved ? null : takenIn(headline, view.draft);
+  if (taken === null) return why;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={{ flex: 1, minWidth: 0 }}>{why}</View>
+      <Act
+        tone="quiet"
+        label={`Undo: ${title}`}
+        isDisabled={decision.isOpen}
+        onPress={() => decision.give({ kind: 'undo_offer', offer: taken })}
+      >
+        Undo
+      </Act>
+    </View>
+  );
 }
 
 /** A tap proposes the block again with the offer in it. Nothing is approved. */

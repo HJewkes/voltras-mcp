@@ -330,6 +330,26 @@ function describeNextBlock(given: PlannerUnderTest): void {
       expect(again.outcome).toBe('refused');
       expect(await proposed(source)).toEqual(before);
     });
+
+    it('is offered again, on the block as it was, once it is undone', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const { offer } = await takeOne(source);
+      const undone = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(undone.outcome).toBe('done');
+      expect(await proposed(given.reopen(source))).toEqual(before);
+    });
+
+    it('cannot be undone when it was not taken', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const offer = before.offers.find((one) => one.kind !== 'change_priority')!;
+      const result = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(result.outcome).toBe('refused');
+      expect(await proposed(source)).toEqual(before);
+    });
   });
 }
 

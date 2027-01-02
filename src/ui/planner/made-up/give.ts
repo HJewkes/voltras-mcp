@@ -191,6 +191,14 @@ function takeOffer(offer: TakenOffer, year: Year): Outcome {
   const more = offer.kind === 'light_block' ? { isLight: true } : { days: offer.to };
   return { taken: { ...given.taken, ...more } };
 }
+function undoOffer(offer: TakenOffer, { given, day }: Year): Outcome {
+  if (day !== 'end') return NO_REVIEW;
+  const { taken, approved } = given;
+  const isTaken = offer.kind === 'light_block' ? taken.isLight : taken.days === offer.to;
+  if (!isTaken || approved !== null) return MOVED_ON;
+  const less = offer.kind === 'light_block' ? { isLight: false } : { days: null };
+  return { taken: { ...taken, ...less } };
+}
 
 function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {
   const { given, today, day } = year;
@@ -213,6 +221,8 @@ function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {
       return settleWeek(answer, year);
     case 'take_offer':
       return takeOffer(answer.offer, year);
+    case 'undo_offer':
+      return undoOffer(answer.offer, year);
     case 'approve_next_block':
       return day === 'end' ? approve(given.approved ?? year.proposal) : NO_REVIEW;
     case 'edit_next_block':

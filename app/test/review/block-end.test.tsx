@@ -193,6 +193,68 @@ describe('the next block', () => {
     expect(source.sent[1].answer).toEqual({ kind: 'approve_next_block' });
   });
 
+  const UNDO_LIGHT = 'Undo: Train light for 3 weeks';
+  const taken = (): NextBlockView => ({
+    ...ready(),
+    offers: [],
+    headlines: [
+      { title: 'Train light for 3 weeks', reason: { ...reason('a'), code: 'offer_light_block' } },
+      { title: 'Train 5 days a week', reason: { ...reason('b'), code: 'offer_more_days' } },
+      view.headlines[1],
+    ],
+  });
+
+  test('undoing a taken offer puts it back among the offers and keeps the other', async () => {
+    await openAt('/review/next', createMadeUpSource('end'));
+    await fireEvent.press(await screen.findByLabelText(LIGHT));
+    await fireEvent.press(await screen.findByLabelText('Train 5 days a week, not 4'));
+
+    await fireEvent.press(await screen.findByLabelText('Undo: Train 5 days a week, not 4'));
+    expect(await screen.findByLabelText('Train 5 days a week, not 4')).toBeOnTheScreen();
+    expect(screen.getByLabelText(UNDO_LIGHT)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText(UNDO_LIGHT));
+    expect(await screen.findByLabelText(LIGHT)).toBeOnTheScreen();
+    expect(screen.getByText('Week 1 of 5')).toBeOnTheScreen();
+    expect(screen.queryByText('Undo')).toBeNull();
+  });
+
+  test('only a taken offer has an undo, which is sent once and stops the rest', async () => {
+    const source = await open(taken());
+    source.reply = () => new Promise(() => undefined);
+    expect(screen.getAllByText('Undo')).toHaveLength(2);
+
+    for (const label of [UNDO_LIGHT, UNDO_LIGHT, 'Undo: Train 5 days a week', 'Use this block']) {
+      await fireEvent.press(screen.getByLabelText(label));
+    }
+
+    const offer = { kind: 'light_block' };
+    expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'undo_offer', offer }]);
+  });
+
+  test('nothing else is sent while it is not known if an offer was undone', async () => {
+    const source = await open(taken());
+    source.reply = () => Promise.resolve({ outcome: 'unknown' });
+    await fireEvent.press(screen.getByLabelText(UNDO_LIGHT));
+    await screen.findByText('This may not have been saved.');
+
+    await fireEvent.press(screen.getByLabelText('Undo: Train 5 days a week'));
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    expect(source.sent).toHaveLength(1);
+
+    await act(() => source.change(ready()));
+    await waitFor(() => expect(screen.queryByText('This may not have been saved.')).toBeNull());
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    expect(source.sent[1].answer).toEqual({ kind: 'approve_next_block' });
+  });
+
+  test('an approved block has nothing to undo', async () => {
+    await open({ ...taken(), isApproved: true });
+
+    expect(screen.getByText('Train light for 3 weeks')).toBeOnTheScreen();
+    expect(screen.queryByText('Undo')).toBeNull();
+  });
+
   test('a refused offer says why, and the block can still be used', async () => {
     const source = await open({ ...ready(), offers });
     const why = reason('Your plan has changed since.');
