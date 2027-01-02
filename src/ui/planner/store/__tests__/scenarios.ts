@@ -18,6 +18,7 @@ import {
   at,
   BAR,
   BARBELL,
+  DUMBBELLS,
   exercises,
   fillMadeUpStore,
   HANDLES,
@@ -111,6 +112,17 @@ export const workoutDay = (dir: string): Promise<Scenario> =>
   fill(dir, 'workout', TODAY, async (store) => {
     await fillMadeUpStore(store);
     await sayWhatTheyHave(store);
+  });
+
+/** The same day, with a weight on every dumbbell press and no word on what it counts. */
+export const oldDumbbells = (dir: string): Promise<Scenario> =>
+  fill(dir, 'old', TODAY, async (store) => {
+    await fillMadeUpStore(store);
+    for (const week of await store.getTrainingWeeksForBlock('block-1')) {
+      const rows = await store.getPlannedExercisesForTemplate(`${week.id}-wed`);
+      const press = rows.find(({ exerciseId }) => exerciseId === DUMBBELLS)!;
+      await store.putPlannedExercise({ ...press, targetWeightLbs: 100 });
+    }
   });
 
 const PULLDOWN = 'cable-lat-pulldown';

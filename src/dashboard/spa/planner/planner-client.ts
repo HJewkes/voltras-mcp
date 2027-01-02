@@ -19,6 +19,7 @@
 import type { DashboardCatalogEntry } from '../../read-models/catalog-entry';
 import type { PlanTreeView } from '../../read-models/plan-tree';
 import type { SessionSummaryView } from '../../read-models/session-summary-view';
+import type { TargetLoadBasis } from '../../../store/types';
 import { readJson, writeJson } from '../api-client';
 import { screenSource } from '../source-in-use';
 
@@ -74,6 +75,7 @@ export interface PlannedExerciseInput {
   targetRepsLow?: number;
   targetRepsHigh?: number;
   targetWeightLbs?: number;
+  targetLoadBasis?: TargetLoadBasis;
   restSec?: number;
 }
 
@@ -98,6 +100,15 @@ export function updatePlannedExercise(
   patch: Omit<PlannedExerciseInput, 'exerciseId'>,
 ): Promise<unknown> {
   return writeJson('PATCH', `/api/plan/exercises/${encodeURIComponent(plannedExerciseId)}`, patch);
+}
+
+/** Says what the weight of these rows counts, or with `undo` takes the same answer back. */
+export function answerLoadBasis(body: {
+  plannedExerciseIds: readonly string[];
+  targetLoadBasis: TargetLoadBasis;
+  undo?: true;
+}): Promise<unknown> {
+  return writeJson('POST', '/api/plan/load-basis', body);
 }
 
 /** Unplan one exercise (VW-121). The server closes the gap in the template's order. */

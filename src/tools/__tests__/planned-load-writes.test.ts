@@ -270,7 +270,29 @@ describe('who set a load (VW-1298)', () => {
     expect(await said('old')).toEqual(['load_last_block', 'dumbbell_each']);
 
     await updatePlannedExercise(store, state, 'old', { targetWeightLbs: 60 });
-    expect(await said('old')).toEqual(['you_changed', undefined]);
+    expect(await said('old')).toEqual(['you_changed', 'dumbbell_each']);
+    await create({ id: 'old', ...row, targetWeightLbs: 70 });
+    expect(await said('old')).toEqual(['coach_set', undefined]);
+  });
+
+  it('is the lifter where the same number is for the pair now', async () => {
+    const row = { exerciseId: DUMBBELLS, targetWeightLbs: 50 };
+    await seedOldRow({ ...row, loadReason: RULE, targetLoadBasis: 'dumbbell_each' });
+
+    await updatePlannedExercise(store, state, 'old', { targetLoadBasis: 'dumbbell_pair' });
+    expect(await said('old')).toEqual(['you_changed', 'dumbbell_pair']);
+  });
+
+  it.each([
+    ['a lift not done with two dumbbells', { exerciseId: BAR, targetWeightLbs: 80 }],
+    ['a row with no weight', { exerciseId: DUMBBELLS }],
+  ])('refuses each or pair from the dashboard on %s', async (_name, body) => {
+    const add = { ...body, targetLoadBasis: 'dumbbell_each' };
+    await expect(createPlannedExercise(store, state, 't', add)).rejects.toMatchObject({
+      code: 'invalid_input',
+      field: 'targetLoadBasis',
+    });
+    expect(await store.getPlannedExercisesForTemplate('t')).toEqual([]);
   });
 
   it('is the lifter for a row added on the dashboard', async () => {

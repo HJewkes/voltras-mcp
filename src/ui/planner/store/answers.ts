@@ -5,14 +5,15 @@ import { executeAudited, hashInput, type HandlerOutcome } from '../../../actions
 import type { Reason } from '../../../coaching/types.js';
 import { LOCAL_USER_ID } from '../../../store/types.js';
 import { localDate } from '../../../analytics/training-days.js';
-import type { AnswerResult, PlannerAnswer } from '../types.js';
+import { sayBasis, unsayBasis } from '../../../plan/load-basis-answer.js';
+import type { AnswerResult, BasisAnswer, PlannerAnswer } from '../types.js';
 import { answerBlock, makeOpenDraft } from './build.js';
 import { coachState } from './coach.js';
 import { answerDay } from './days.js';
 import { answerNextBlock } from './next-block.js';
 import { approveDraft, editDraft } from './open-draft.js';
 import { openReads, type PlannerDeps, type Reads } from './reads.js';
-import { reasonIn, refuse } from './refusals.js';
+import { MOVED_ON, reasonIn, Refusal, refuse } from './refusals.js';
 import { answerReview } from './review.js';
 import { readTodaysDay } from './today.js';
 import { answerToday } from './today-edits.js';
@@ -81,6 +82,9 @@ async function write(
     case 'skip_day':
     case 'restore_day':
       return answerDay(reads, state, answer);
+    case 'say_basis':
+    case 'unsay_basis':
+      return answerBasis(reads, answer);
     case 'answer_block':
       return answerBlock(reads, state, answer.answers);
     case 'make_draft':
@@ -100,6 +104,15 @@ async function write(
     case 'weigh_in':
       return weighIn(reads, answer.lbs);
   }
+}
+
+async function answerBasis({ store, liftStore, exercises }: Reads, answer: BasisAnswer) {
+  const units = { store: liftStore, exercises };
+  const changed =
+    answer.kind === 'say_basis'
+      ? await sayBasis(store, units, answer)
+      : await unsayBasis(store, answer);
+  if (changed === 0) throw new Refusal(MOVED_ON);
 }
 
 const [LEAST_LBS, MOST_LBS] = [50, 1000];

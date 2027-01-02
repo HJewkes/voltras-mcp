@@ -43,7 +43,7 @@ describe('what a planned number counts', () => {
   it('calls an old row unclear when nobody wrote down what it counts', async () => {
     store = await madeUpStore();
     const { load, since } = await todayLift(madeUp.NO_CARD);
-    expect(load).toEqual({ kind: 'unclear', lbs: 20 });
+    expect(load).toEqual({ kind: 'unclear', lbs: 20, asks: 'each_or_total' });
     expect(since).toEqual({ kind: 'not_known' });
   });
 
@@ -52,7 +52,7 @@ describe('what a planned number counts', () => {
     const day = { id: 'week-3-fri', weekId: 'week-3', name: 'Pull', label: 'Friday' };
     await putDay(store, day, [{ exerciseId: madeUp.DUMBBELLS, targetWeightLbs: 50 }]);
     const { lifts } = (await workout('week-3-fri')).day;
-    expect(lifts[0]!.load).toEqual({ kind: 'unclear', lbs: 50 });
+    expect(lifts[0]!.load).toEqual({ kind: 'unclear', lbs: 50, asks: 'each_or_pair' });
   });
 
   it('says a row with no number has none', async () => {

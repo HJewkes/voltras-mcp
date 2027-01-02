@@ -63,6 +63,7 @@ import { dashboardStore } from '../store';
 import { type MassUnit } from '../../../ui/live/mass';
 import {
   addPlannedExercise,
+  answerLoadBasis,
   createProgram,
   createWorkout,
   deletePlannedExercise,
@@ -72,12 +73,16 @@ import {
   updatePlannedExercise,
   PLANNER_POLL_INTERVAL_MS,
 } from './planner-client';
+import { BasisChoice, BasisQuestion, type BasisAnswer } from './LoadBasis';
 import {
+  askingRows,
+  asksBasis,
   defaultTemplateId,
   flattenTemplates,
   prescriptionLine,
   resolveSelectedTemplateId,
   splitAtDefault,
+  statedBasis,
   type FlatTemplate,
 } from './planner-model';
 import { useIsNarrowViewport } from '../use-viewport';
@@ -93,6 +98,7 @@ import { createMutationLatch, MIN_LATCH_HOLD_MS } from './mutation-latch';
 import { parseTargetFields, type TargetPatch } from './target-fields';
 import type { DashboardCatalogEntry } from '../../read-models/catalog-entry';
 import type { PlanExerciseView } from '../../read-models/plan-tree';
+import type { TargetLoadBasis } from '../../../store/types';
 
 /** Page gutter. One constant so every panel on both planner routes aligns. */
 export const PAGE_PADDING = SPACE.lg;
@@ -236,7 +242,9 @@ export function PlanBuilderPage(): React.JSX.Element {
       {selected !== null && (
         <WorkoutEditor
           flat={selected}
+          asking={askingRows(templates)}
           displayUnit={displayUnit}
+          onBasis={(answer) => mutate(() => answerLoadBasis(answer))}
           onAddTargets={(id, patch) => mutate(() => updatePlannedExercise(id, patch))}
           onRemove={(id) => mutate(() => deletePlannedExercise(id))}
           onReorder={(ids) => void mutate(() => reorderPlannedExercises(selected.template.id, ids))}
@@ -628,7 +636,10 @@ function WorkoutRow(props: {
 
 function WorkoutEditor(props: {
   flat: FlatTemplate;
+  /** The whole plan's rows that ask "each or pair?", by lift. */
+  asking: ReadonlyMap<string, readonly string[]>;
   displayUnit: MassUnit;
+  onBasis: (answer: BasisAnswer) => Promise<boolean>;
   onAddTargets: (plannedExerciseId: string, patch: TargetPatch) => Promise<boolean>;
   onRemove: (plannedExerciseId: string) => Promise<boolean>;
   onReorder: (plannedExerciseIds: string[]) => void;
@@ -654,7 +665,11 @@ function WorkoutEditor(props: {
           <PlannedExerciseRow
             key={exercise.id}
             exercise={exercise}
+            othersAsking={(props.asking.get(exercise.exerciseId) ?? []).filter(
+              (id) => id !== exercise.id,
+            )}
             displayUnit={props.displayUnit}
+            onBasis={props.onBasis}
             onUp={index === 0 ? null : () => move(index, -1)}
             onDown={index === ids.length - 1 ? null : () => move(index, 1)}
             onSave={(patch) => props.onAddTargets(exercise.id, patch)}
@@ -700,7 +715,9 @@ const SAVED_FLASH_MS = 2000;
 
 function PlannedExerciseRow(props: {
   exercise: PlanExerciseView;
+  othersAsking: readonly string[];
   displayUnit: MassUnit;
+  onBasis: (answer: BasisAnswer) => Promise<boolean>;
   onUp: (() => void) | null;
   onDown: (() => void) | null;
   onSave: (patch: TargetPatch) => Promise<boolean>;
@@ -712,6 +729,7 @@ function PlannedExerciseRow(props: {
   const [repsLow, setRepsLow] = useState('');
   const [repsHigh, setRepsHigh] = useState('');
   const [weight, setWeight] = useState('');
+  const [picked, setPicked] = useState<TargetLoadBasis | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   // Removing a planned lift is destructive and irreversible, so it is two
@@ -724,14 +742,20 @@ function PlannedExerciseRow(props: {
     return () => clearTimeout(id);
   }, [saved]);
 
+  // One place at a time says what the weight counts: the question, or the choice by a typed weight.
+  const isAsking = asksBasis(exercise) && weight.trim() === '';
+  const basis = picked ?? statedBasis(exercise);
+
   const save = (): void => {
     const parsed = parseTargetFields(
       { sets, repsLow, repsHigh, weight },
       {
         targetRepsLow: exercise.targetRepsLow,
         targetRepsHigh: exercise.targetRepsHigh,
+        targetWeightLbs: exercise.targetWeightLbs,
       },
       exercise.sharedBar,
+      isAsking || picked === statedBasis(exercise) ? null : picked,
     );
     if (!parsed.ok) {
       setFieldError(parsed.message);
@@ -752,6 +776,7 @@ function PlannedExerciseRow(props: {
       setRepsLow('');
       setRepsHigh('');
       setWeight('');
+      setPicked(null);
       setSaved(true);
     })();
   };
@@ -838,6 +863,14 @@ function PlannedExerciseRow(props: {
             </Button>
           )}
         </div>
+        <BasisQuestion
+          name={exercise.name}
+          rowId={exercise.id}
+          isAsking={isAsking}
+          others={props.othersAsking}
+          busy={busy}
+          onAnswer={props.onBasis}
+        />
         <div
           style={{
             display: 'flex',
@@ -880,6 +913,9 @@ function PlannedExerciseRow(props: {
             invalid={fieldError !== null}
             onChange={setWeight}
           />
+          {exercise.twoDumbbells && !isAsking && (
+            <BasisChoice name={exercise.name} value={basis} onPick={setPicked} />
+          )}
           {/* The one action that commits this row's four fields — it earns the
               brand outline the repeated catalog "Add" gave up. */}
           <Button

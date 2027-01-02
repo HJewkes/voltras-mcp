@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the other rows are not offered",
+      "file": "src/dashboard/spa/planner/LoadBasis.tsx",
+      "find": "others.length > 0 &&",
+      "replace": "others.length > 9 &&",
+      "kills": [
+        "a weight that does not say what it counts is answered in one tap, then for the lift in the whole plan, and undone at once"
+      ]
+    },
+    {
+      "name": "undo takes back only the last tap",
+      "file": "src/dashboard/spa/planner/LoadBasis.tsx",
+      "find": "[...(before?.plannedExerciseIds ?? []), ...ids]",
+      "replace": "[...ids]",
+      "kills": [
+        "a weight that does not say what it counts is answered in one tap, then for the lift in the whole plan, and undone at once"
+      ]
+    },
+    {
+      "name": "pair is saved as each",
+      "file": "src/dashboard/spa/planner/LoadBasis.tsx",
+      "find": "{ basis: 'dumbbell_pair', label: 'Pair' }",
+      "replace": "{ basis: 'dumbbell_each', label: 'Pair' }",
+      "kills": [
+        "a weight that does not say what it counts is answered in one tap, then for the lift in the whole plan, and undone at once"
+      ]
+    },
+    {
+      "name": "a new weight drops what was said",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "now === 'two_dumbbells' ? existing.targetLoadBasis : undefined",
+      "replace": "undefined",
+      "kills": ["the choice beside the weight stays as it was when only the weight changes"]
+    },
+    {
+      "name": "the picked word is not sent",
+      "file": "src/dashboard/spa/planner/target-fields.ts",
+      "find": "patch.targetLoadBasis = basis;",
+      "replace": "",
+      "kills": ["the choice beside the weight is saved with a first weight"]
+    },
+    {
+      "name": "every lift gets the choice",
+      "file": "src/dashboard/spa/planner/PlanBuilderPage.tsx",
+      "find": "{exercise.twoDumbbells && !isAsking && (",
+      "replace": "{!isAsking && (",
+      "kills": ["the choice beside the weight is not there for a lift done on the units"]
+    }
+  ]
+}

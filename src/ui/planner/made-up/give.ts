@@ -13,10 +13,11 @@ import type {
   TakenOffer,
 } from '../types.js';
 import { HELD, NO_EDITS, type DayEdits, type Given, type TakenOffers } from './answers.js';
+import { giveBasis, rowIdOf } from './basis.js';
 import { CHANGES } from './blocks.js';
 import { BY_RULE, because, type OwnCode } from './reasons.js';
 import { draftRow, makeDraft, type Draft, type DraftRow } from './draft.js';
-import { freeDaysFor, rowIdOf } from './dress.js';
+import { freeDaysFor } from './dress.js';
 import { isLift, readAsFor, specFor } from './lifts.js';
 import { joinedFor, placeOf, todayIn } from './plan-views.js';
 import { AVOID_FIRST, buildView, changeFor, hasSeenAll, offersOf } from './review-views.js';
@@ -289,6 +290,9 @@ function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {
       return day === 'end' ? approve(given.approved ?? year.proposal) : NO_REVIEW;
     case 'edit_next_block':
       return day === 'end' ? { draft: year.proposal } : NO_REVIEW;
+    case 'say_basis':
+    case 'unsay_basis':
+      return giveBasis(answer, year);
     case 'weigh_in':
       return weighIn(answer.lbs, today, given);
     default:

@@ -6,7 +6,7 @@ import { ACTION_ALLOWLIST, DEVICE_NAMESPACES, toolNamespace } from '../../../act
 import { TOOL_ACCESS } from '../../../tool-registry.js';
 import { isDeviceWriteAllowed } from '../device-writes.js';
 
-/** The audit names `server.ts` gives the six plan routes. */
+/** The audit names `server.ts` gives the seven plan routes. */
 const PLAN_ROUTES = [
   'plan.program.create',
   'plan.workout.create',
@@ -14,6 +14,7 @@ const PLAN_ROUTES = [
   'plan.exercise.reorder',
   'plan.exercise.update',
   'plan.exercise.delete',
+  'plan.exercise.answer_load_basis',
 ];
 
 const EFFORT = ['set.report_effort', 'set.clear_effort'];
@@ -62,7 +63,7 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(Object.keys(TOOL_ACCESS)).sort()).toEqual(SELF_REPORTS);
   });
 
-  it('may use none of the six plan routes', () => {
+  it('may use none of the seven plan routes', () => {
     expect(allowed(PLAN_ROUTES)).toEqual([]);
   });
 

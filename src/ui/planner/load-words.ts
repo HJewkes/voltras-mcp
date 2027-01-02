@@ -1,6 +1,6 @@
 // The words for a planned load, the same on every screen. Pure.
 
-import type { DoneSet, LoadReading, PlanLift, PlanLoad, ReadLbs } from './types.js';
+import type { DoneSet, LoadReading, PlanLift, PlanLoad, ReadLbs, UnclearLoad } from './types.js';
 
 export type Tone = 'neutral' | 'success' | 'warning';
 
@@ -9,6 +9,11 @@ const UNIT_WORDS: Record<LoadReading, string> = {
   bar_total: 'lb total',
   each_dumbbell: 'lb each',
   whole_weight: 'lb',
+};
+
+const ASKS: Record<UnclearLoad['asks'], string> = {
+  each_or_pair: 'each or pair?',
+  each_or_total: 'each or total?',
 };
 
 /** What a number counts, without the number: `lb total`. */
@@ -22,7 +27,7 @@ export function loadCells(
   load: PlanLoad,
   { hasRoom = true }: { hasRoom?: boolean } = {},
 ): { load: number | string; unit: string } {
-  if (load.kind === 'unclear') return { load: load.lbs, unit: 'lb, each or total?' };
+  if (load.kind === 'unclear') return { load: load.lbs, unit: `lb, ${ASKS[load.asks]}` };
   if (!('reads' in load)) return { load: loadText(load), unit: '' };
   const each = hasRoom && load.reads === 'bar_total' ? ` (${load.lbs / 2} each)` : '';
   return { load: load.lbs, unit: `${unitText(load)}${each}` };
@@ -44,7 +49,7 @@ export function loadText(load: PlanLoad): string {
     case 'projected':
       return `about ${lbsText(load)}`;
     case 'unclear':
-      return `${load.lbs} lb, each or total?`;
+      return `${load.lbs} lb, ${ASKS[load.asks]}`;
     case 'find_it':
       return 'weight to find';
     case 'after_week_one':

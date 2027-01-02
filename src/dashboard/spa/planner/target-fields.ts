@@ -13,6 +13,7 @@
  * Lives outside the `.tsx` because the vitest suite only globs `*.test.ts`: a
  * parser inside a component could not be covered at all.
  */
+import type { TargetLoadBasis } from '../../../store/types';
 import { validateTargets, weightLabel, type TargetValues } from '../../plan-targets';
 
 /** The PATCH body the builder sends. Every key optional — absent ⇒ unchanged. */
@@ -21,6 +22,7 @@ export interface TargetPatch {
   targetRepsLow?: number;
   targetRepsHigh?: number;
   targetWeightLbs?: number;
+  targetLoadBasis?: TargetLoadBasis;
 }
 
 /** The four raw field strings, exactly as typed. */
@@ -39,6 +41,8 @@ export interface TargetFormValues {
 export interface ExistingRepRange {
   targetRepsLow?: number | undefined;
   targetRepsHigh?: number | undefined;
+  /** What a picked "each" or "pair" is about, while no new weight is typed. */
+  targetWeightLbs?: number | undefined;
 }
 
 export type ParseResult =
@@ -69,10 +73,11 @@ export function parseTargetFields(
   form: TargetFormValues,
   existing: ExistingRepRange,
   sharedBar = false,
+  basis: TargetLoadBasis | null = null,
 ): ParseResult {
   const patch: TargetPatch = {};
   const labels = { ...FIELD_LABELS, weight: weightLabel(sharedBar) };
-  const entries: [keyof TargetFormValues, keyof TargetPatch][] = [
+  const entries: [keyof TargetFormValues, Exclude<keyof TargetPatch, 'targetLoadBasis'>][] = [
     ['sets', 'targetSets'],
     ['repsLow', 'targetRepsLow'],
     ['repsHigh', 'targetRepsHigh'],
@@ -94,5 +99,10 @@ export function parseTargetFields(
   const message = validateTargets(merged, sharedBar);
   if (message !== null) return { ok: false, message };
 
+  if (basis !== null) {
+    const hasWeight = (patch.targetWeightLbs ?? existing.targetWeightLbs) !== undefined;
+    if (!hasWeight) return { ok: false, message: 'Type the weight too.' };
+    patch.targetLoadBasis = basis;
+  }
   return { ok: true, patch, empty: Object.keys(patch).length === 0 };
 }

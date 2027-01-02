@@ -32,6 +32,7 @@ import type {
 } from '../../coaching/types.js';
 import type { TitanMuscleGroup } from '../../exercises/muscle-map.js';
 import type { UnitsJoined } from '../../plan/units-joined.js';
+import type { TargetLoadBasis } from '../../store/types.js';
 
 // --- loads ---
 
@@ -59,6 +60,8 @@ export type ChosenLoad = ReadLbs & { readonly kind: 'chosen' };
 export interface UnclearLoad {
   readonly kind: 'unclear';
   readonly lbs: number;
+  /** `each_or_pair`: for two dumbbells. The lifter can say, with `say_basis`. */
+  readonly asks: 'each_or_pair' | 'each_or_total';
 }
 
 /** The plan holds no number, and nobody said to find one. */
@@ -316,6 +319,8 @@ export interface WorkoutView {
   /** What was done. `null`: not done. */
   readonly done: PastWorkout | null;
   readonly freeDays: readonly FreeDay[];
+  /** By lift of this day: every row in the plan that asks "each or pair?", this day's own too. */
+  readonly unsaid: Readonly<Record<string, readonly string[]>>;
 }
 
 // --- Build a block ---
@@ -696,6 +701,16 @@ export type DayAnswer =
   /** Undoes a move or a skip. */
   | { readonly kind: 'restore_day'; readonly dayId: string };
 
+/**
+ * What the weight of these rows counts: one dumbbell, or the pair. A row that says already is left
+ * alone. `unsay_basis` takes the same answer back.
+ */
+export interface BasisAnswer {
+  readonly kind: 'say_basis' | 'unsay_basis';
+  readonly rowIds: readonly string[];
+  readonly basis: TargetLoadBasis;
+}
+
 export type BuildAnswer =
   | { readonly kind: 'answer_block'; readonly answers: BlockAnswers }
   | { readonly kind: 'make_draft' }
@@ -767,6 +782,7 @@ export type PlannerAnswer =
   | TodayAnswer
   | LoggedSetAnswer
   | DayAnswer
+  | BasisAnswer
   | BuildAnswer
   | ReviewAnswer
   | { readonly kind: 'weigh_in'; readonly lbs: number };

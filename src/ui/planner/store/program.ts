@@ -1,6 +1,7 @@
 // The Program pages, read from the store (VW-1298): every block, one block's weeks, one workout.
 
 import { freePlacesFor } from '../../../coaching/week-days.js';
+import { unsaidRows } from '../../../plan/load-basis-answer.js';
 import { LOCAL_USER_ID } from '../../../store/types.js';
 import { getTierSignal } from '../../../tools/tier-signal.js';
 import type {
@@ -10,6 +11,8 @@ import type {
   FreeDay,
   LiftDay,
   LiftGain,
+  PlanDay,
+  PlanLift,
   PlannerRead,
   ProgramView,
   WorkoutView,
@@ -105,17 +108,29 @@ export async function readWorkout(reads: Reads, dayId: string): Promise<PlannerR
   const day = week?.days.find((one) => one.template.id === dayId);
   if (week === undefined || day === undefined) return NONE;
   const isLater = week.calendar.startsOn > reads.today;
+  const planned = await planDay(reads, day, isLater);
   return {
     kind: 'found',
     view: {
       today: reads.today,
       block: blockSummary(dated),
       week: await planWeek(reads, week, dated, await readBreaks(reads)),
-      day: await planDay(reads, day, isLater),
+      day: planned,
       done: day.status === 'done' ? await doneFor(reads, day, blocks) : null,
       freeDays: day.status === 'done' ? [] : await freeDaysFor(reads, { weeks, week, day }),
+      unsaid: await unsaidFor(reads, dated, planned),
     },
   };
+}
+
+/** Also for a lift that says already here: its other rows may still ask. */
+async function unsaidFor({ store }: Reads, { block }: DatedBlock, { lifts }: PlanDay) {
+  const isPair = ({ load }: PlanLift): boolean =>
+    load.kind === 'unclear'
+      ? load.asks === 'each_or_pair'
+      : 'reads' in load && load.reads === 'each_dumbbell';
+  const ids = new Set(lifts.filter(isPair).map(({ lift }) => lift.exerciseId));
+  return ids.size === 0 ? {} : unsaidRows(store, block.programId, ids);
 }
 
 async function doneFor(reads: Reads, day: StoredDay, blocks: readonly DatedBlock[]) {

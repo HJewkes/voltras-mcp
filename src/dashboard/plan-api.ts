@@ -33,6 +33,7 @@ import { randomUUID } from '../host/ids.js';
 import { todayLocal } from '../analytics/training-days.js';
 import { readLiftUnits, type LiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';
 import { keptReason, loadReason } from '../coaching/load-reasons.js';
+import { sayBasis, unsayBasis } from '../plan/load-basis-answer.js';
 import { stampLoadReason, stampWeightScale } from '../plan/planned-scale.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../plan/current-block.js';
 
@@ -52,6 +53,7 @@ import {
 } from '../plan/goal-kind.js';
 import {
   PLAN_GOAL_KINDS,
+  TARGET_LOAD_BASES,
   type PlanGoalKind,
   type StoredBlockSchedule,
   type StoredPlannedExercise,
@@ -60,6 +62,7 @@ import {
   type StoredTrainingProgram,
   type StoredTrainingWeek,
   type StoredWorkoutTemplate,
+  type TargetLoadBasis,
 } from '../store/types.js';
 
 /**
@@ -334,6 +337,8 @@ interface TargetFieldsBody {
   targetRepsLow?: unknown;
   targetRepsHigh?: unknown;
   targetWeightLbs?: unknown;
+  /** One dumbbell or the pair, on a lift done with two. */
+  targetLoadBasis?: unknown;
   targetRpe?: unknown;
   restSec?: unknown;
   notes?: unknown;
@@ -346,8 +351,48 @@ export interface CreatePlannedExerciseBody extends TargetFieldsBody {
   exerciseId?: unknown;
 }
 
-/** A number typed on the dashboard. Nobody is asked there what a pair of dumbbells' number counts. */
 const BY_LIFTER = { reason: keptReason(loadReason('you_changed')) };
+
+/** What the body says a dumbbell weight counts. Refused where the lift or the row leaves no question. */
+function statedBasis(
+  body: TargetFieldsBody,
+  row: StoredPlannedExercise,
+  lift: LiftUnits,
+): TargetLoadBasis | undefined {
+  const { targetLoadBasis } = body;
+  if (targetLoadBasis === undefined || targetLoadBasis === null) return undefined;
+  const basis = requireBasis(targetLoadBasis, 'targetLoadBasis');
+  if (lift === 'two_dumbbells' && row.targetWeightLbs !== undefined) return basis;
+  const message = 'Each or pair needs a weight on a lift done with two dumbbells.';
+  throw new PlanApiError('invalid_input', message, 'targetLoadBasis');
+}
+
+function requireBasis(value: unknown, field: string): TargetLoadBasis {
+  const basis = TARGET_LOAD_BASES.find((one) => one === value);
+  if (basis !== undefined) return basis;
+  throw new PlanApiError('invalid_input', 'A weight counts each dumbbell or the pair.', field);
+}
+
+/**
+ * `POST /api/plan/load-basis`: the answer to "each or pair?" on the rows named, or with `undo` the
+ * same answer taken back. Rows that say already are left alone.
+ */
+export async function answerLoadBasis(
+  store: DashboardPlanStore,
+  units: LiftUnitsSource,
+  body: { plannedExerciseIds?: unknown; targetLoadBasis?: unknown; undo?: unknown },
+): Promise<{ rows: number }> {
+  const ids = body.plannedExerciseIds;
+  if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) {
+    throw new PlanApiError('invalid_input', '`plannedExerciseIds` must be an array of strings.');
+  }
+  const basis = requireBasis(body.targetLoadBasis, 'targetLoadBasis');
+  const answer = { rowIds: ids as string[], basis };
+  const rows =
+    body.undo === true ? await unsayBasis(store, answer) : await sayBasis(store, units, answer);
+  if (rows === 0) throw new PlanApiError('not_found', 'The plan has changed. Nothing was saved.');
+  return { rows };
+}
 
 /** Append a planned exercise to a template, at the end of its current order. */
 export async function createPlannedExercise(
@@ -377,7 +422,8 @@ export async function createPlannedExercise(
   }
   const lift = await readLiftUnits(units, exerciseId);
   const scaled = stampWeightScale(written, undefined, lift);
-  const plannedExercise = stampLoadReason(scaled, undefined, BY_LIFTER);
+  const basis = statedBasis(body, written, lift);
+  const plannedExercise = stampLoadReason(scaled, undefined, { ...BY_LIFTER, basis });
   assertRowIsValid(plannedExercise);
   await store.putPlannedExercise(plannedExercise);
   return { plannedExercise };
@@ -407,8 +453,12 @@ export async function updatePlannedExercise(
   const updated = await store.patchPlannedExercise(plannedExerciseId, (existing) => {
     const readThisLift = before?.exerciseId === existing.exerciseId;
     const row = applyUpdate(existing, body, { targetSets, orderIndex });
-    const scaled = stampWeightScale(row, existing, (readThisLift && lift) || 'unreadable');
-    return stampLoadReason(scaled, existing, BY_LIFTER);
+    const now = (readThisLift && lift) || 'unreadable';
+    const scaled = stampWeightScale(row, existing, now);
+    // The editor shows what the number counts, so a new one typed over it counts the same.
+    const kept = now === 'two_dumbbells' ? existing.targetLoadBasis : undefined;
+    const basis = statedBasis(body, row, now) ?? kept;
+    return stampLoadReason(scaled, existing, { ...BY_LIFTER, basis });
   });
   if (updated === undefined) {
     throw new PlanApiError(

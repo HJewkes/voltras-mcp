@@ -135,7 +135,7 @@ describe('a change for today', () => {
     const row = `${DAY}-3`;
     const weight = { targetWeightLbs: 100 };
     await storeOf(source).patchPlannedExercise(row, (old) => ({ ...old, ...weight }));
-    expect((await now()).load).toEqual({ kind: 'unclear', lbs: 100 });
+    expect((await now()).load).toEqual({ kind: 'unclear', lbs: 100, asks: 'each_or_pair' });
 
     const from = { rule: 'weekly_step', on: '2026-10-07', liftedLbs: 45 } as const;
     await storeOf(source).patchPlannedExercise(row, (old) => ({

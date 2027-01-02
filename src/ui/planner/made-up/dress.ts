@@ -19,6 +19,7 @@ import type {
   PlanWeek,
   SwapOption,
 } from '../types.js';
+import { oldLoad, rowIdOf } from './basis.js';
 import type { PlanRow } from './blocks.js';
 import { because } from './reasons.js';
 import { carriedLoad, DEFAULT_ANSWERS, usable } from './draft.js';
@@ -66,15 +67,25 @@ export function dressRow(row: PlanRow, rowId: string, on: string, log: Log): Pla
   return { rowId, lift: liftFor(liftId), sets, repsLow, repsHigh, load, since, reason };
 }
 
-export const rowIdOf = (day: YearDay, liftId: string): string => `${day.dayId}/${liftId}`;
+/** A row of the plan itself, which in an old plan may not say what its weight counts. */
+export function dressPlanned(
+  row: PlanRow,
+  { rowId, on }: { rowId: string; on: string },
+  { log, given }: Pick<Year, 'log' | 'given'>,
+): PlanLift {
+  const dressed = dressRow(row, rowId, on, log);
+  return { ...dressed, load: oldLoad(row, rowId, given) ?? dressed.load };
+}
 
-export function dressDay(day: YearDay, { log }: Pick<Year, 'log'>): PlanDay {
+export function dressDay(day: YearDay, year: Year): PlanDay {
   const { rows, ...rest } = day;
-  const done = log.find(({ sessionId }) => sessionId === day.sessionId);
+  const done = year.log.find(({ sessionId }) => sessionId === day.sessionId);
   return {
     ...rest,
     minutes: done?.minutes ?? minutesOf(rows),
-    lifts: rows.map((row) => dressRow(row, rowIdOf(day, row.liftId), day.on, log)),
+    lifts: rows.map((row) =>
+      dressPlanned(row, { rowId: rowIdOf(day, row.liftId), on: day.on }, year),
+    ),
   };
 }
 export const dressWeek = (week: YearWeek, year: Year): PlanWeek => ({

@@ -41,6 +41,8 @@ export interface PlanExerciseView {
   weightReading?: PlannedWeightReading;
   /** The lift's two units pull one bar, so a weight typed here is both cables together. */
   sharedBar?: true;
+  /** A dumbbell in each hand, so a weight typed here is one dumbbell's or the pair's. */
+  twoDumbbells?: true;
   targetRpe?: number;
   restSec?: number;
   notes?: string;
@@ -179,6 +181,7 @@ function toExerciseView(
     if (reading.counts !== 'plain') view.weightReading = reading;
   }
   if (lift === 'shared_bar') view.sharedBar = true;
+  if (lift === 'two_dumbbells') view.twoDumbbells = true;
   if (row.targetRpe !== undefined) view.targetRpe = row.targetRpe;
   if (row.restSec !== undefined) view.restSec = row.restSec;
   if (row.notes !== undefined) view.notes = row.notes;

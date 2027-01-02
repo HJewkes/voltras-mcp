@@ -13,6 +13,7 @@ import { formatMass, type MassUnit } from '../../../ui/live/mass';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { withWeightReading } from '../planned-weight-text';
 import type { PlannedWeightReading } from '../../../plan/planned-weight-view';
+import type { TargetLoadBasis } from '../../../store/types';
 import type { PlanExerciseView, PlanTemplateView, PlanTreeView } from '../../read-models/plan-tree';
 import type {
   SessionSummaryExercise,
@@ -48,6 +49,24 @@ export function flattenTemplates(tree: PlanTreeView | null): FlatTemplate[] {
     }
   }
   return out;
+}
+
+/** What a row's weight counts, where it says so. */
+export function statedBasis({ weightReading }: PlanExerciseView): TargetLoadBasis | null {
+  if (weightReading?.counts === 'pair') return 'dumbbell_pair';
+  return weightReading?.counts === 'each_dumbbell' ? 'dumbbell_each' : null;
+}
+
+export const asksBasis = ({ weightReading }: PlanExerciseView): boolean =>
+  weightReading?.counts === 'each_or_pair';
+
+/** The plan's rows that still ask what their weight counts, by lift. */
+export function askingRows(templates: readonly FlatTemplate[]): ReadonlyMap<string, string[]> {
+  const found = new Map<string, string[]>();
+  for (const row of templates.flatMap(({ template }) => template.exercises)) {
+    if (asksBasis(row)) found.set(row.exerciseId, [...(found.get(row.exerciseId) ?? []), row.id]);
+  }
+  return found;
 }
 
 /**

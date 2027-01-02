@@ -38,7 +38,7 @@ The loopback bind stops a device on the LAN. It stops nothing in the browser:
 until this guard landed, any page open in any browser on this machine could
 POST to the write routes below, because a cross-origin write does not need to
 read a response to have happened. Every non-GET request now passes the same
-guard (`write-guard.ts`) BEFORE route matching, so a seventh write route cannot
+guard (`write-guard.ts`) BEFORE route matching, so an eighth write route cannot
 be added unguarded.
 
 | #   | Route                                    | Guards                                              | Lease                                         |
@@ -49,8 +49,9 @@ be added unguarded.
 | 4   | `POST /api/plan/templates/:id/reorder`   | same                                                | same                                          |
 | 5   | `PATCH /api/plan/exercises/:id`          | same                                                | same                                          |
 | 6   | `DELETE /api/plan/exercises/:id`         | same                                                | same                                          |
+| 7   | `POST /api/plan/load-basis`              | same                                                | same                                          |
 
-None of the six touches the device, so none takes the single-writer lease. A
+None of the seven touches the device, so none takes the single-writer lease. A
 route that ever does must take it under the dashboard's own client id.
 
 Reads pass a check of their own first, and so do writes: `checkLoopbackRequest`
@@ -273,13 +274,13 @@ name-only), the live session id, the outcome and the code. It never holds the
 arguments, `result_json` is always null, and `input_hash` is one constant for
 every MCP row, so nothing derived from what the caller sent is stored.
 
-### The six plan routes
+### The seven plan routes
 
 They keep their URLs AND their response bodies — the plan payload, not the
 action envelope, because the SPA reads it directly. They gain the audit row and
 the actor stamp, under the names `plan.program.create`, `plan.workout.create`,
-`plan.exercise.create`, `plan.exercise.reorder`, `plan.exercise.update` and
-`plan.exercise.delete`. These are not tools, so they are not in the allowlist;
+`plan.exercise.create`, `plan.exercise.reorder`, `plan.exercise.update`,
+`plan.exercise.answer_load_basis` and `plan.exercise.delete`. These are not tools, so they are not in the allowlist;
 they run `plan-api.ts` as before.
 
 A request with no `actionId` still works and is still audited, under a

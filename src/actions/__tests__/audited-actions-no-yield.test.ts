@@ -24,6 +24,7 @@ import {
 } from '../execute.js';
 import { loadConfig } from '../../config.js';
 import {
+  answerLoadBasis,
   createPlannedExercise,
   createProgramWithScaffold,
   createWorkout,
@@ -321,12 +322,19 @@ const PLAN_ROUTE_CASES: Record<string, (plan: PlanFixture, tx: SessionStore) => 
       updatePlannedExercise(tx, withStore(state, tx), plan.plannedExerciseIds[0], {
         targetSets: 4,
       }),
+    'plan.exercise.answer_load_basis': async (plan, tx) => {
+      const [id] = plan.plannedExerciseIds;
+      const press = { exerciseId: 'dumbbell-bench-press', targetWeightLbs: 50 };
+      await tx.patchPlannedExercise(id, (row) => ({ ...row, ...press }));
+      const answer = { plannedExerciseIds: [id], targetLoadBasis: 'dumbbell_each' };
+      return answerLoadBasis(tx, withStore(state, tx), answer);
+    },
     'plan.exercise.delete': (plan, tx) => deletePlannedExercise(tx, plan.plannedExerciseIds[1]),
   };
 
 describe('every plan-builder route settles inside one event-loop turn', () => {
-  it('covers all six routes', () => {
-    expect(Object.keys(PLAN_ROUTE_CASES)).toHaveLength(6);
+  it('covers all seven routes', () => {
+    expect(Object.keys(PLAN_ROUTE_CASES)).toHaveLength(7);
   });
 
   it.each(Object.keys(PLAN_ROUTE_CASES))('%s', async (actionName) => {

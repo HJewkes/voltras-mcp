@@ -31,6 +31,8 @@ export interface PlannerUnderTest extends PlannerReads {
   blockEnd(): PlannerSource;
   /** One day of this week was missed, and a free day is left. */
   missedDay(): PlannerSource;
+  /** An old plan: one lift done with two dumbbells has weights that do not say what they count. */
+  oldDumbbells(): PlannerSource;
   /** The same source after the app was closed and opened again. */
   reopen(source: PlannerSource): PlannerSource;
 }
@@ -450,6 +452,75 @@ function describeNextBlock(given: PlannerUnderTest): void {
   });
 }
 
+function describeOldDumbbells(given: PlannerUnderTest): void {
+  describe('a dumbbell weight that does not say what it counts', () => {
+    const ASKS = { kind: 'unclear', asks: 'each_or_pair' };
+    const asks = ({ load }: PlanLift): boolean =>
+      load.kind === 'unclear' && load.asks === 'each_or_pair';
+    async function askingLift(source: PlannerSource) {
+      const { weeks } = await currentBlock(source);
+      const days = weeks.flatMap((week) => week.days);
+      const day = days.find(({ lifts }) => lifts.some(asks));
+      if (day === undefined) throw new Error('no dumbbell weight that asks');
+      const { rowId, lift } = day.lifts.find(asks)!;
+      const look = async (on = source) => {
+        const { day: now, unsaid } = await view(on, { page: 'workout', dayId: day.dayId });
+        const row = now.lifts.find((one) => one.rowId === rowId)!;
+        return { load: row.load, unsaid: unsaid[lift.exerciseId] ?? [] };
+      };
+      return { rowId, look };
+    }
+
+    it('asks, and names every row of the lift that does', async () => {
+      const { rowId, look } = await askingLift(given.oldDumbbells());
+      const { load, unsaid } = await look();
+      expect(load).toMatchObject(ASKS);
+      expect(unsaid).toContain(rowId);
+      expect(unsaid.length).toBeGreaterThan(1);
+    });
+
+    it.each([
+      ['dumbbell_each', 1],
+      ['dumbbell_pair', 2],
+    ] as const)('said to be %s, is one dumbbell on that row only', async (basis, parts) => {
+      const source = given.oldDumbbells();
+      const { rowId, look } = await askingLift(source);
+      const before = await look();
+      const say = { kind: 'say_basis', rowIds: [rowId], basis } as const;
+      expect(await source.answer(say, tap())).toEqual({ outcome: 'done' });
+
+      const { load, unsaid } = await look(given.reopen(source));
+      const lbs = (before.load as { lbs: number }).lbs / parts;
+      expect(load).toMatchObject({ lbs, scale: 'free_weight', reads: 'each_dumbbell' });
+      expect(unsaid).toEqual(before.unsaid.filter((id) => id !== rowId));
+    });
+
+    it('is answered for the rest of the lift at once, and all of it is taken back', async () => {
+      const source = given.oldDumbbells();
+      const { look } = await askingLift(source);
+      const before = await look();
+      const said = { rowIds: before.unsaid, basis: 'dumbbell_pair' } as const;
+      await source.answer({ kind: 'say_basis', ...said }, tap());
+      expect((await look()).unsaid).toEqual([]);
+
+      await source.answer({ kind: 'unsay_basis', ...said }, tap());
+      expect(await look()).toEqual(before);
+    });
+
+    it('is refused, and left as it was said, when it was said already', async () => {
+      const source = given.oldDumbbells();
+      const { rowId, look } = await askingLift(source);
+      const say = { kind: 'say_basis', rowIds: [rowId] } as const;
+      await source.answer({ ...say, basis: 'dumbbell_each' }, tap());
+      const said = await look();
+      const again = await source.answer({ ...say, basis: 'dumbbell_pair' }, tap());
+
+      expect(again).toMatchObject({ outcome: 'refused', why: { text: expect.any(String) } });
+      expect(await look()).toEqual(said);
+    });
+  });
+}
+
 function describeMissedDay(given: PlannerUnderTest): void {
   describe('a missed day', () => {
     async function missed(source: PlannerSource) {
@@ -508,5 +579,6 @@ export function describePlannerSource(name: string, given: PlannerUnderTest): vo
     describeAttachments(given);
     describeNextBlock(given);
     describeMissedDay(given);
+    describeOldDumbbells(given);
   });
 }

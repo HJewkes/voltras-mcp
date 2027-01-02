@@ -35,7 +35,10 @@ describe('the words for a planned load', () => {
   });
 
   it('asks about a number nobody can read', () => {
-    expect(loadText({ kind: 'unclear', lbs: 40 })).toBe('40 lb, each or total?');
+    const load = { kind: 'unclear', lbs: 40 } as const;
+    expect(loadText({ ...load, asks: 'each_or_total' })).toBe('40 lb, each or total?');
+    expect(loadText({ ...load, asks: 'each_or_pair' })).toBe('40 lb, each or pair?');
+    expect(loadCells({ ...load, asks: 'each_or_pair' }).unit).toBe('lb, each or pair?');
   });
 
   it('says how a settled load changed, in what it counts', () => {
