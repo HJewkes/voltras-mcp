@@ -34,7 +34,7 @@ Adapter is read once at startup; runtime switching is out of scope for v1.
 | `VMCP_AUTO_ARM`      | `on`                       | `off` / `on`; open a set on the lifter's own reps during an open session and count them into it (VW-164, VW-181)                          |
 | `VOLTRAS_EFFORT_CUE` | `off`                      | `off` / `on`; the effort rule decides the one mid-set ending cue and stores a cue record with the set (VW-544). Off until the bench       |
 | `VMCP_SYNC_SERVER`   | unset                      | https address of the sync server; sync is off unless this and a key file are set, and always off with the mock adapter (VW-1304)          |
-| `VMCP_SYNC_KEY_PATH` | `~/.voltras/sync-key.json` | this computer's sync key, the server's pairing answer as it came; refused when others can read it                                         |
+| `VMCP_SYNC_KEY_PATH` | `~/.voltras/sync-key.json` | this computer's sync key, written by `voltras-mcp sync pair`; refused when others can read it                                             |
 
 ## Concurrency
 
@@ -42,7 +42,7 @@ Stdio is single-client by transport design — each Claude Code session spawns i
 
 ## Source-Layout Conventions
 
-- `src/bin.ts` — process entry, defers to `src/server.ts`, or to `src/serve.ts` for `voltras-mcp serve` (no MCP client; not for training with real units until bench visit A has passed)
+- `src/bin.ts` — process entry, defers to `src/server.ts`, or to `src/serve.ts` for `voltras-mcp serve` (no MCP client; not for training with real units until bench visit A has passed), or to `src/sync-command.ts` for `voltras-mcp sync`
 - `src/server.ts` — MCP server bootstrap (peer task)
 - `src/tools/` — domain-grouped tool modules (`device.*`, `session.*`, `set.*`, `metrics.*`, `exercise.*`, `mock.*`)
 - `src/resources/` — `voltra://device/current`, `voltra://session/active`, `voltra://set/active`

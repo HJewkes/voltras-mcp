@@ -15,10 +15,12 @@ import { RIG_RULES } from '../../rig/rules.js';
 import { rederive } from '../../store/rederive.js';
 import { RigSyncStore } from '../../store/rig-store.js';
 import { WorkoutSyncStore } from '../../store/workout-store.js';
-import { createHttpSyncServer, readServerAddress } from './http-sync-server.js';
+import { createHttpSyncServer } from './http-sync-server.js';
 import { isWorkoutOpen } from './open-workout.js';
-import { readSyncKey, type KeyProblem } from './sync-key.js';
+import { lastRunPath, noteRun } from './last-run.js';
+import { readSyncKey } from './sync-key.js';
 import { SyncRunner, type SyncTiming } from './sync-runner.js';
+import { OFF_REASONS, readSyncSetup, type OffReason, type SyncSetup } from './sync-setup.js';
 
 /** For tests only. No setting leads here. */
 export interface MacSyncTestOptions {
@@ -33,16 +35,21 @@ export function startMacSync(
   { timing, practiceToo = false }: MacSyncTestOptions = {},
 ): SyncRunner | undefined {
   try {
-    const server = readServer(state, practiceToo);
-    if (server === undefined || !(state.store instanceof SqliteSessionStore)) return undefined;
+    const setup = readSyncSetup(state.config, practiceToo);
+    if (typeof setup === 'string') return sayOff(setup);
+    if (!(state.store instanceof SqliteSessionStore)) return undefined;
     const { kinds, parked, isOpen } = openKinds(state, state.store);
     const engine = createSyncEngine({
       kinds,
       parked,
-      server: onlyBetweenWorkouts(server, isOpen),
+      server: onlyBetweenWorkouts(createHttpSyncServer(setup), isOpen),
       sha256: sha256Hex,
     });
-    const runner = new SyncRunner(engine, timing);
+    const runner = new SyncRunner(engine, {
+      timing,
+      isPaired: () => stillPaired(state.config.syncKeyPath, setup),
+      noteRun: (outcome) => noteRun(lastRunPath(state.config.syncKeyPath), outcome, new Date()),
+    });
     state.sync = runner;
     log.info('sync is on');
     return runner;
@@ -58,30 +65,18 @@ export const nudgeSync: AfterSessionEnd = (state) => {
   return Promise.resolve();
 };
 
-function readServer({ config }: ServerState, practiceToo: boolean): SyncServer | undefined {
-  if (config.syncServer === undefined) return undefined;
-  if (config.adapter === 'mock' && !practiceToo) {
-    log.info('sync is off: practice units are in use');
-    return undefined;
-  }
-  const origin = readServerAddress(config.syncServer);
-  if (origin === null) {
-    log.warn('sync is off: VMCP_SYNC_SERVER is not an https address');
-    return undefined;
-  }
-  const credential = readSyncKey(config.syncKeyPath);
-  if (typeof credential === 'string') {
-    log.warn(`sync is off: ${KEY_PROBLEMS[credential]}`);
-    return undefined;
-  }
-  return createHttpSyncServer({ origin, credential });
+/** Most people never set sync up, and then the log does not mention it. */
+function sayOff(reason: OffReason): undefined {
+  if (reason === 'no_address') return;
+  const say = reason === 'practice' ? log.info : log.warn;
+  say(`sync is off: ${OFF_REASONS[reason]}`);
 }
 
-const KEY_PROBLEMS: Readonly<Record<KeyProblem, string>> = {
-  missing: 'there is no key file; pair this computer first',
-  readable_by_others: 'other users can read the key file; make it readable by you only',
-  not_a_key: 'the key file does not hold a key',
-};
+/** False once the command line has unpaired this computer, or paired it again. */
+function stillPaired(keyPath: string, { origin, credential }: SyncSetup): boolean {
+  const key = readSyncKey(keyPath, origin);
+  return typeof key !== 'string' && key.deviceKey === credential.deviceKey;
+}
 
 interface OpenKinds {
   readonly kinds: readonly SyncedKind[];

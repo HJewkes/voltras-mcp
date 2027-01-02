@@ -22,6 +22,7 @@ import { startMacSync } from '../../../../src/sync/host/node/mac-sync.js';
 import { type SyncRunner, type SyncTiming } from '../../../../src/sync/host/node/sync-runner.js';
 import { readWorkout } from '../../../../src/sync/store/workout-reader.js';
 import { arrangeWorkout } from '../../../../src/sync/workout/schema.js';
+import { syncCommand } from '../../../../src/sync-command.js';
 import { registerDeviceTools } from '../../../../src/tools/device-tools.js';
 import { registerSessionTools } from '../../../../src/tools/session-tools.js';
 import { revokeDevice } from '../auth/devices.js';
@@ -598,6 +599,36 @@ describe('the key', () => {
 
     expect(seen).toEqual([]);
     await new Promise((resolve) => elsewhere.close(resolve));
+  });
+});
+
+describe('a running server', () => {
+  it('syncs with the key the command line saved, until that one is taken away', async () => {
+    const env = { VMCP_SYNC_SERVER: server.address, HOME: join(dir, 'mac') };
+    const command = async (words: string): Promise<string> =>
+      (await syncCommand(words.split(' '), loadConfig({ ...env, VMCP_DB_PATH: dbPath }))).message;
+    const dbPath = join(dir, 'mac.sqlite');
+    await command(`pair ${server.address} ${server.issueCode('Mac')}`);
+    const state = await boot('mac', env);
+    start(state, ONLY_NUDGES);
+    await train(state, 'w-1', hoursAgo(2));
+    expect(await command('status')).toContain('Waiting to be sent: 1 workout and 0 rigs.');
+
+    state.sync!.nudge();
+    await sent('w-1');
+    await vi.waitFor(async () => expect(await command('status')).toMatch(/Last sync: \d/), WAIT);
+    expect(await command('status')).toContain('Nothing is waiting to be sent.');
+    await train(state, 'w-2', hoursAgo(1));
+    expect(await command('status')).toContain('Waiting to be sent: 1 workout and 0 rigs.');
+
+    await command('unpair');
+    server.requests.length = 0;
+    state.sync!.nudge();
+    await vi.waitFor(() => expect(logged.join()).toContain('was unpaired'), WAIT);
+    state.sync!.nudge();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(server.requests).toEqual([]);
+    expect(logged.filter((line) => line.includes('was unpaired'))).toHaveLength(1);
   });
 });
 

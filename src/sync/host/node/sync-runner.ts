@@ -19,7 +19,15 @@ export const SYNC_TIMING: SyncTiming = { firstMs: 5_000, nudgedMs: 1_000, everyM
 
 const WEEK_MS = 7 * 24 * 3_600_000;
 
+export interface SyncRunnerOptions {
+  readonly timing?: SyncTiming | undefined;
+  /** Asked before each run. False ends syncing until the next start. */
+  readonly isPaired?: () => boolean;
+  readonly noteRun?: (outcome: RunOutcome | 'failed') => void;
+}
+
 export class SyncRunner {
+  private readonly timing: SyncTiming;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private running: Promise<void> | undefined;
   private nudged = false;
@@ -31,9 +39,10 @@ export class SyncRunner {
 
   constructor(
     private readonly engine: SyncEngine,
-    private readonly timing: SyncTiming = SYNC_TIMING,
+    private readonly options: SyncRunnerOptions = {},
   ) {
-    this.runIn(timing.firstMs);
+    this.timing = options.timing ?? SYNC_TIMING;
+    this.runIn(this.timing.firstMs);
   }
 
   /** Something may be ready to send. Returns at once and never throws. */
@@ -65,16 +74,35 @@ export class SyncRunner {
   }
 
   private async runOnce(): Promise<void> {
+    if (this.options.isPaired?.() === false) {
+      this.stopped = true;
+      log.warn('sync is off: this computer was unpaired or paired again; restart Voltras');
+      return;
+    }
+    const outcome = await this.tryOnce();
+    try {
+      this.options.noteRun?.(outcome);
+    } catch (error) {
+      log.debug('the time of the last sync could not be saved', error);
+    }
+  }
+
+  private async tryOnce(): Promise<RunOutcome | 'failed'> {
     const startedAt = performance.now();
     const checkNothingMissing = startedAt - this.checkedAt > WEEK_MS;
     try {
       const report = await this.engine.sync({ checkNothingMissing });
       if (report.outcome === 'done') this.checkedAt = startedAt;
       this.report(report);
+      return report.outcome;
     } catch (error) {
-      if (error instanceof StopRun) return this.note(error.outcome);
+      if (error instanceof StopRun) {
+        this.note(error.outcome);
+        return error.outcome;
+      }
       if (this.lastOutcome !== 'failed') log.warn('sync failed and will try again', error);
       this.lastOutcome = 'failed';
+      return 'failed';
     }
   }
 
@@ -96,13 +124,15 @@ export class SyncRunner {
     if (outcome === this.lastOutcome) return;
     this.lastOutcome = outcome;
     if (outcome === 'done') log.info('sync works again');
-    else log.warn(`sync: ${PROBLEMS[outcome]}`);
+    else log.warn(`sync: ${RUN_PROBLEMS[outcome]}`);
   }
 }
 
-const PROBLEMS: Readonly<Record<Exclude<RunOutcome, 'done' | 'workout_open'>, string>> = {
-  unreachable: 'the server cannot be reached; changes stay here until it can',
-  unauthorized: 'the server does not accept the key; pair this computer again',
-  server_error: 'the server failed; changes stay here until it works',
-  server_changed: 'the server was replaced during the run; the next run goes on',
-};
+/** What a person reads about a run that did not get everything done. */
+export const RUN_PROBLEMS: Readonly<Record<Exclude<RunOutcome, 'done' | 'workout_open'>, string>> =
+  {
+    unreachable: 'the server cannot be reached; changes stay here until it can',
+    unauthorized: 'the server does not accept the key; pair this computer again',
+    server_error: 'the server failed; changes stay here until it works',
+    server_changed: 'the server was replaced during the run; the next run goes on',
+  };

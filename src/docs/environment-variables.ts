@@ -351,7 +351,8 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     defaultValue: '`~/.voltras/sync-key.json`',
     accepts: 'file path',
     onInvalid: 'turns the feature off',
-    purpose: "This computer's key for the sync server. Only you may be able to read the file.",
+    purpose:
+      "This computer's key for the sync server, saved by `voltras-mcp sync pair`. Only you may be able to read the file.",
     source: CONFIG,
   },
   {

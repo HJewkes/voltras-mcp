@@ -14,6 +14,7 @@ import { type SyncServer } from '../../../../src/sync/engine/ports.js';
 import { createHttpSyncServer } from '../../../../src/sync/host/node/http-sync-server.js';
 import { type VersionServer } from '../../../../src/sync/version-server.js';
 import { addDevice, hashSecret } from '../auth/devices.js';
+import { issuePairCode } from '../auth/pair-codes.js';
 import { HOST, LOGIN, PROXY_HEADERS } from '../http/__tests__/http-client.js';
 import { startListener, type Listener } from '../http/listener.js';
 import { openVersionsDatabase } from '../versions/database.js';
@@ -89,10 +90,17 @@ export class RealServer {
     }
   }
 
+  /** What the server's owner reads from its screen. */
+  issueCode(label: string): string {
+    return issuePairCode(this.db, label, new Date(START)).code;
+  }
+
   /** Writes the key file a paired computer would have. */
   keyFile(name: string): string {
     const path = join(this.folder, `${name}-key.json`);
-    writeFileSync(path, JSON.stringify(this.pair(name)), { mode: 0o600 });
+    writeFileSync(path, JSON.stringify({ server: this.address, ...this.pair(name) }), {
+      mode: 0o600,
+    });
     return path;
   }
 

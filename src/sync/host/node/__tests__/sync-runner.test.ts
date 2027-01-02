@@ -10,6 +10,8 @@ let runs: Array<{ checkNothingMissing?: boolean }>;
 /** Ends the run in progress. */
 let end: (outcome?: RunOutcome) => Promise<void>;
 let runner: SyncRunner;
+let noted: string[];
+let noteRun: (outcome: string) => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -25,7 +27,11 @@ beforeEach(() => {
         };
       }),
   );
-  runner = new SyncRunner({ sync } as unknown as SyncEngine);
+  noted = [];
+  noteRun = (outcome) => void noted.push(outcome);
+  runner = new SyncRunner({ sync } as unknown as SyncEngine, {
+    noteRun: (outcome) => noteRun(outcome),
+  });
 });
 
 afterEach(() => {
@@ -83,4 +89,20 @@ it('compares with the whole list until that has worked once, and again after a w
   await wait(SYNC_TIMING.everyMs);
 
   expect(runs.map((run) => run.checkNothingMissing)).toEqual([true, true, false, true]);
+});
+
+it('notes how each run ended, and goes on when that cannot be saved', async () => {
+  await wait(SYNC_TIMING.firstMs);
+  await end('unreachable');
+  await wait(SYNC_TIMING.everyMs);
+  await end();
+  expect(noted).toEqual(['unreachable', 'done']);
+
+  noteRun = () => {
+    throw new Error('the disk is full');
+  };
+  await wait(SYNC_TIMING.everyMs);
+  await end();
+  await wait(SYNC_TIMING.everyMs);
+  expect(runs).toHaveLength(4);
 });

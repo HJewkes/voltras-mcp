@@ -44,7 +44,7 @@ export class WorkoutSyncStore extends KindSyncStore<WorkoutBody> {
   }
 
   protected idsIn(db: SqlDriver): string[] {
-    return documentIds(db);
+    return workoutIds(db);
   }
 
   protected bodyIn(db: SqlDriver, effort: EffortRows, docId: string): WorkoutBody | null {
@@ -110,7 +110,7 @@ function withoutRecordingMoves<T>(db: SqlDriver, owners: readonly string[], work
 }
 
 /** Every workout that may be sent, and every one deleted here. */
-function documentIds(db: SqlDriver): string[] {
+export function workoutIds(db: SqlDriver): string[] {
   const rows = db
     .prepare(
       `SELECT id FROM (

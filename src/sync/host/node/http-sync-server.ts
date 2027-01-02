@@ -10,14 +10,18 @@ import {
   SYNC_PATHS,
   type ChangesReply,
   type DocumentsReply,
+  type PairRequest,
   type PushReply,
   type SyncErrorCode,
   type VersionReply,
 } from '../../protocol.js';
 import { SyncRefusedError } from '../../version-server.js';
+import { isCredential } from './sync-key.js';
 
 /** For a whole request. The largest push is 32 MB. */
 const TIMEOUT_MS = 60_000;
+/** Someone is waiting at the command line. */
+const PAIR_TIMEOUT_MS = 15_000;
 
 const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost'];
 
@@ -76,15 +80,35 @@ export function createHttpSyncServer(options: HttpSyncServerOptions): SyncServer
   };
 }
 
+/**
+ * Swaps the code from the server's screen for a key.
+ *
+ * @throws {SyncRefusedError} `pairing_refused` when the code does not work.
+ * @throws {SyncUnreachableError} when nothing usable came back. The code may have been used up.
+ */
+export async function redeemCode(
+  origin: string,
+  code: string,
+  timeoutMs = PAIR_TIMEOUT_MS,
+): Promise<DeviceCredential> {
+  const body: PairRequest = { code };
+  const { status, json } = await request({ origin, timeoutMs }, SYNC_PATHS.pair, body);
+  if (status !== 200) throw refusalIn(json);
+  if (typeof json !== 'object' || !isCredential(json)) throw new SyncUnreachableError();
+  return { deviceId: json.deviceId, deviceKey: json.deviceKey };
+}
+
+type Target = Omit<HttpSyncServerOptions, 'credential'> & { credential?: DeviceCredential };
+
 async function request(
-  { origin, credential, timeoutMs = TIMEOUT_MS }: HttpSyncServerOptions,
+  { origin, credential, timeoutMs = TIMEOUT_MS }: Target,
   path: string,
   body: unknown,
 ): Promise<{ status: number; json: unknown }> {
   try {
     const response = await fetch(origin + path, {
       headers: {
-        [DEVICE_AUTH_HEADER]: writeDeviceAuth(credential),
+        ...(credential && { [DEVICE_AUTH_HEADER]: writeDeviceAuth(credential) }),
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),

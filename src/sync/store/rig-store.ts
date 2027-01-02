@@ -20,8 +20,7 @@ export class RigSyncStore extends KindSyncStore<RigBody> {
   }
 
   protected idsIn(db: SqlDriver): string[] {
-    const rows = db.prepare('SELECT id FROM rigs ORDER BY rowid').all() as { id: string }[];
-    return rows.map(({ id }) => id);
+    return rigIds(db);
   }
 
   protected bodyIn(db: SqlDriver, _effort: EffortRows, docId: string): RigBody | null {
@@ -41,6 +40,11 @@ export class RigSyncStore extends KindSyncStore<RigBody> {
   protected ownersIn(): OwnedElsewhere[] {
     return [];
   }
+}
+
+export function rigIds(db: SqlDriver): string[] {
+  const rows = db.prepare('SELECT id FROM rigs ORDER BY rowid').all() as { id: string }[];
+  return rows.map(({ id }) => id);
 }
 
 export function readRig(db: SqlDriver, docId: string): RigBody | null {
