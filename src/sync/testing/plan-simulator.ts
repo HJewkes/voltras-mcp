@@ -18,7 +18,7 @@ import { arrangePlan, planProblems, type PlanBody } from '../plan/schema.js';
 import { type VersionServer } from '../version-server.js';
 import { DeviceDied, type RunHook } from './device.js';
 import { createMemoryServer } from './memory-server.js';
-import { PlanDevice } from './plan-device.js';
+import { PlanDevice, type PlanStore } from './plan-device.js';
 import { seededRandom, type Random } from './random.js';
 
 export interface PlanSimulationOptions {
@@ -26,6 +26,8 @@ export interface PlanSimulationOptions {
   readonly devices: number;
   readonly steps: number;
   readonly sha256: Sha256;
+  /** In memory unless given. */
+  readonly makeStore?: () => PlanStore;
 }
 
 const DOC = 'program-1';
@@ -53,7 +55,7 @@ export class PlanSimulation {
     this.server = createMemoryServer({ sha256: options.sha256 });
     this.devices = ['ipad', 'mac', 'phone']
       .slice(0, options.devices)
-      .map((name) => new PlanDevice(name, this.server, options.sha256));
+      .map((name) => new PlanDevice(name, this.server, options.sha256, options.makeStore?.()));
   }
 
   async run(): Promise<void> {

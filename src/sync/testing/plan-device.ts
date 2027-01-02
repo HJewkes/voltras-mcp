@@ -16,7 +16,14 @@ import {
 } from '../plan/schema.js';
 import { type VersionServer } from '../version-server.js';
 import { SyncingDevice } from './device.js';
+import { type DeviceParkedList, type KindStore } from './device-store.js';
 import { MemoryStore, type StoreShape } from './memory-store.js';
+
+/** The plans of a made-up device. */
+export interface PlanStore extends KindStore<PlanBody> {
+  /** Records a plan made here. */
+  add(docId: string, body: PlanBody): void;
+}
 
 /** One of the plans a question is about. */
 export interface OfferedPlan {
@@ -25,7 +32,7 @@ export interface OfferedPlan {
   readonly body: PlanBody;
 }
 
-export const PLAN_SHAPE: StoreShape<PlanBody> = {
+const PLAN_SHAPE: StoreShape<PlanBody> = {
   kind: PLAN_KIND,
   isSent: () => true,
   ownedIds: livePlanKeys,
@@ -38,13 +45,18 @@ export const PLAN_SHAPE: StoreShape<PlanBody> = {
   },
 };
 
-export class PlanDevice extends SyncingDevice<PlanBody, MemoryStore<PlanBody>> {
+/** In memory. */
+export const planStore = (parked?: DeviceParkedList): PlanStore =>
+  new MemoryStore(PLAN_SHAPE, parked);
+
+export class PlanDevice extends SyncingDevice<PlanBody, PlanStore> {
   constructor(
     name: string,
     server: VersionServer,
     private readonly hash: Sha256,
+    store: PlanStore = planStore(),
   ) {
-    super(name, server, hash, PLAN_RULES, new MemoryStore(PLAN_SHAPE));
+    super(name, server, hash, PLAN_RULES, store);
   }
 
   plan(docId: string): PlanBody | undefined {

@@ -104,13 +104,13 @@ export function planWeeksOf(rows: readonly StoredTrainingWeek[]): PlanWeek[] {
 }
 
 /** Calendar weeks the row spans: its plan length plus one off week per extend. */
-export function calendarWeekCount(row: StoredBlockSchedule): number {
+export function calendarWeekCount(row: Pick<StoredBlockSchedule, 'weeksCount' | 'skips'>): number {
   return row.weeksCount + row.skips.filter((skip) => skip.mode === 'extend').length;
 }
 
 /** The row's first and last local dates, or `null` for a cleared row. */
 export function scheduleRange(
-  row: StoredBlockSchedule,
+  row: Pick<StoredBlockSchedule, 'startsOn' | 'weeksCount' | 'skips'>,
 ): { startsOn: string; endsOn: string } | null {
   if (row.startsOn === undefined) return null;
   return { startsOn: row.startsOn, endsOn: addDays(row.startsOn, 7 * calendarWeekCount(row) - 1) };

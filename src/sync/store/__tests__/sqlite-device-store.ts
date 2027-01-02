@@ -5,18 +5,31 @@ import { type SqlDriver, type SqlStatement } from '../../../store/driver.js';
 import { openNodeDriver } from '../../../store/node-driver.js';
 import { SqliteSessionStore } from '../../../store/sqlite-store.js';
 import { type MergeNote } from '../../document/version.js';
-import { type SyncStore } from '../../engine/ports.js';
+import { type ParkedList, type SyncStore } from '../../engine/ports.js';
 import {
   type DeviceParkedList,
   type DeviceStore,
   type StepHook,
 } from '../../testing/device-store.js';
+import {
+  deletedPlanKeys,
+  livePlanKeys,
+  PLAN_KIND,
+  PLAN_PART_NAMES,
+  planRowKey,
+  planRows,
+  type PlanBody,
+} from '../../plan/schema.js';
 import { RIG_KIND } from '../../rig/columns.js';
 import { type RigBody } from '../../rig/schema.js';
+import { type PlanStore } from '../../testing/plan-device.js';
 import { type RigStore } from '../../testing/rig.js';
 import { WORKOUT_KIND, type WorkoutBody } from '../../workout/schema.js';
 import { goneSets, liveSets } from '../../workout/tombstones.js';
 import { type KindSyncStore } from '../kind-store.js';
+import { planIds, readPlan } from '../plan-reader.js';
+import { PlanSyncStore } from '../plan-store.js';
+import { writePlan, writePlanRows } from '../plan-writer.js';
 import { readRig, RigSyncStore, writeRig } from '../rig-store.js';
 import { markedDocuments, parkedDocuments } from '../sync-state.js';
 import { readWorkout } from '../workout-reader.js';
@@ -107,6 +120,18 @@ function notesOf(db: SqlDriver, kind: string, docId: string): readonly MergeNote
 const loseMark = (db: SqlDriver, kind: string, docId: string): void =>
   void db.prepare('DELETE FROM sync_marks WHERE kind = ? AND doc_id = ?').run(kind, docId);
 
+/** The device's parked list, as the engine reaches it through one of its stores. */
+const parkedThrough = (db: SqlDriver, store: ParkedList): DeviceParkedList => ({
+  onStep: () => undefined, // the store calls its own
+  park: (parked) => store.park(parked),
+  unpark: (kind, docId) => store.unpark(kind, docId),
+  parkedDocuments: () => parkedDocuments(db),
+  remove: (kind, docId) =>
+    void db
+      .prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = coalesce(?, doc_id)')
+      .run(kind, docId ?? null),
+});
+
 /** The rigs of a device, in the same file as its workouts. */
 class SqliteRigs implements RigStore {
   readonly forEngine: SyncStore<RigBody>;
@@ -154,14 +179,78 @@ class SqliteRigs implements RigStore {
   }
 }
 
+/** The plans of a device, in the same file as its workouts. */
+class SqlitePlans implements PlanStore {
+  readonly forEngine: SyncStore<PlanBody>;
+  readonly parked: DeviceParkedList;
+
+  constructor(
+    private readonly db: SqlDriver,
+    private readonly steps: Steps,
+    store: PlanSyncStore,
+  ) {
+    const watched = steps.around(store);
+    this.forEngine = watched;
+    this.parked = parkedThrough(db, watched);
+  }
+
+  set onStep(hook: StepHook) {
+    this.steps.onStep = hook;
+  }
+
+  add(docId: string, body: PlanBody): void {
+    writePlan(this.db, docId, body);
+  }
+
+  edit(docId: string, change: (body: PlanBody) => PlanBody): void {
+    const before = readPlan(this.db, docId)!;
+    const after = change(before);
+    writePlanRows(this.db, docId, after);
+    // The delete trigger writes the record; a row that was forgotten must not have one.
+    const forget = this.db.prepare(
+      'DELETE FROM sync_deletions WHERE kind = ? AND doc_id = ? AND item = ? AND item_id = ?',
+    );
+    const known = new Set([...livePlanKeys(after), ...deletedPlanKeys(after)]);
+    for (const part of PLAN_PART_NAMES) {
+      for (const { id } of planRows(before, part)) {
+        if (!known.has(planRowKey(part, id))) forget.run(PLAN_KIND, docId, part, id);
+      }
+    }
+  }
+
+  loseMark(docId: string): void {
+    loseMark(this.db, PLAN_KIND, docId);
+  }
+
+  documents(): ReadonlyMap<string, PlanBody> {
+    const ids = planIds(this.db).sort();
+    return new Map(ids.map((id) => [id, readPlan(this.db, id)!]));
+  }
+
+  notes(docId: string): readonly MergeNote[] {
+    return notesOf(this.db, PLAN_KIND, docId);
+  }
+
+  untidy(): readonly string[] {
+    return [];
+  }
+
+  markedDocuments(): readonly string[] {
+    return markedDocuments(this.db, PLAN_KIND);
+  }
+}
+
 export class SqliteDeviceStore implements DeviceStore {
   readonly rigs: RigStore;
+  readonly plans: PlanStore;
+  readonly planSync: PlanSyncStore;
   private readonly steps = new Steps();
   private readonly rigSteps = new Steps();
+  private readonly planSteps = new Steps();
   readonly forEngine: SyncStore<WorkoutBody>;
   readonly parked: DeviceParkedList;
-  private readonly db: SqlDriver;
-  private readonly rows: SqliteSessionStore;
+  readonly db: SqlDriver;
+  readonly rows: SqliteSessionStore;
 
   constructor(path = ':memory:') {
     this.db = openNodeDriver(path);
@@ -169,23 +258,17 @@ export class SqliteDeviceStore implements DeviceStore {
       watchWrites(this.db, () => {
         this.steps.countWrite();
         this.rigSteps.countWrite();
+        this.planSteps.countWrite();
       }),
       path,
     );
     const base = { store: this.rows, isWorkoutOpen: () => this.isWorkoutOpen() };
     const watched = this.steps.around(new WorkoutSyncStore({ ...base, rederive: () => undefined }));
     this.forEngine = watched;
-    this.parked = {
-      onStep: () => undefined, // the store calls its own
-      park: (parked) => watched.park(parked),
-      unpark: (kind, docId) => watched.unpark(kind, docId),
-      parkedDocuments: () => parkedDocuments(this.db),
-      remove: (kind, docId) =>
-        void this.db
-          .prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = coalesce(?, doc_id)')
-          .run(kind, docId ?? null),
-    };
+    this.parked = parkedThrough(this.db, watched);
     this.rigs = new SqliteRigs(this.db, this.rigSteps, this.parked, new RigSyncStore(base));
+    this.planSync = new PlanSyncStore(base);
+    this.plans = new SqlitePlans(this.db, this.planSteps, this.planSync);
   }
 
   get onStep(): StepHook {

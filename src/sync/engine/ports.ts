@@ -56,6 +56,9 @@ export interface LocalDocument<Body> {
  * - `merge_failed`: merging gave a body that breaks a rule, or the server refused it.
  * - `needs_choice`: two versions that only the lifter can choose between. What this device showed
  *   stays as it is. See `choice.ts`.
+ * - `overlaps`: the store holds another document that cannot be in use beside it: a second program
+ *   with the same dates. The lifter has to put one of them away or move it. The question holds the
+ *   version that waits, and it goes in by itself once there is room.
  * - `store_refused`: the store could not hold it, for example because of a broken constraint.
  */
 export type ParkReason =
@@ -65,18 +68,19 @@ export type ParkReason =
   | 'unsent_edit'
   | 'merge_failed'
   | 'needs_choice'
+  | 'overlaps'
   | 'store_refused';
 
 export interface ParkedDocument extends DocumentHeads {
   readonly reason: ParkReason;
-  /** Only with `needs_choice`. Kept whole, so that the lifter can choose without a network. */
+  /** Only with `needs_choice` and `overlaps`. Kept whole, so that the lifter can choose without a network. */
   readonly question: OpenQuestion | null;
 }
 
 export interface OpenQuestion {
   /** The open versions themselves, in the order of `heads`. Read them with `openVersion`. */
   readonly versions: readonly DocumentVersion[];
-  /** The version the lifter chose, until the server has the answer. */
+  /** The version the lifter chose, until the server has the answer. Always `null` for `overlaps`. */
   readonly chosen: string | null;
 }
 
@@ -101,7 +105,13 @@ export interface OwnedElsewhere {
   readonly docId: string;
 }
 
-export type ApplyOutcome = 'applied' | 'changed' | 'workout_open' | 'refused' | 'owned_elsewhere';
+export type ApplyOutcome =
+  | 'applied'
+  | 'changed'
+  | 'workout_open'
+  | 'refused'
+  | 'owned_elsewhere'
+  | 'overlaps';
 
 /**
  * The documents that wait on this device, of every kind in one list. That includes kinds this app
@@ -164,6 +174,7 @@ export interface SyncStore<Body> {
    * - `workout_open` while a workout is being recorded;
    * - `changed` when the document is marked: the lifter's change must be sent first;
    * - `owned_elsewhere` when one of its sets belongs to another document and is not in `take`;
+   * - `overlaps` when another document here cannot be in use beside it;
    * - `refused` when the store cannot hold it.
    *
    * A set marked deleted is removed only if it still belongs to this document.

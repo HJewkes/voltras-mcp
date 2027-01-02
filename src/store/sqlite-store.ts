@@ -51,6 +51,7 @@ import { openNodeDriver } from './node-driver.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { migrateV56ToV57 } from './migrations/v57-sync-state.js';
 import { migrateV57ToV58 } from './migrations/v58-draft-answers.js';
+import { migrateV58ToV59 } from './migrations/v59-plan-sync.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
   BODY_METRIC_DATE_PRECISIONS,
@@ -215,7 +216,7 @@ import {
   type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 58;
+export const SCHEMA_VERSION = 59;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -7982,6 +7983,9 @@ function applyMigrations(db: SqlDriver): void {
   }
   if (current <= 57) {
     migrateV57ToV58(db);
+  }
+  if (current <= 58) {
+    migrateV58ToV59(db);
   }
 }
 
