@@ -25,12 +25,14 @@ export type CommandAnswer =
 /**
  * Send one command from the screen as it is now, once (VW-1143). A phone that was away, or a
  * request that was cut off, asks for the result by its id. The command is never sent again: a
- * second try is a new tap. Never rejects. `actionId` is for a caller that has to remember it.
+ * second try is a new tap. Never rejects. `actionId` is for a caller that has to remember it, and
+ * `askForMs` for a command that takes longer than the others.
  */
 export async function sendCommand(
   name: string,
   fields: Record<string, unknown> = {},
   actionId: string = newActionId(),
+  askForMs: number = ASK_FOR_MS,
 ): Promise<CommandAnswer> {
   const freshness = dashboardStore.getState().snapshot?.freshness;
   const url = `/api/control/${name}`;
@@ -39,12 +41,12 @@ export async function sendCommand(
     const report = await within(ANSWER_TIMEOUT_MS, (signal) =>
       writeJson<CommandReport>('POST', url, body, actionId, signal),
     );
-    return readReport(report) ?? (await askForResult(actionId));
+    return readReport(report) ?? (await askForResult(actionId, askForMs));
   } catch (err) {
     if (err instanceof ActionRefusedError || err instanceof WriteRejectedError) {
       return { outcome: 'refused', error: err.code };
     }
-    return askForResult(actionId);
+    return askForResult(actionId, askForMs);
   }
 }
 
@@ -63,8 +65,11 @@ export async function within<T>(
 }
 
 /** Ask what became of a command that was sent, from this page or from before it was reloaded. */
-export async function askForResult(actionId: string): Promise<CommandAnswer> {
-  const stopAt = Date.now() + ASK_FOR_MS;
+export async function askForResult(
+  actionId: string,
+  askForMs: number = ASK_FOR_MS,
+): Promise<CommandAnswer> {
+  const stopAt = Date.now() + askForMs;
   while (Date.now() < stopAt) {
     try {
       const report = await within(READ_TIMEOUT_MS, (signal) =>
