@@ -60,7 +60,9 @@ async function photograph(browser, url, name, viewport) {
   const page = await browser.newPage({ viewport, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(`${message.text()} (${message.location().url})`);
+  });
   await page.goto(url);
   const heading = page.getByRole('heading', { name: 'Practice build' });
   await heading.waitFor();
