@@ -85,7 +85,7 @@
     {
       "name": "the rail does not take the plan",
       "file": "src/dashboard/spa/live-page/LivePage.tsx",
-      "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs)",
+      "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs, cutOff)",
       "replace": "model.session",
       "kills": [
         "the session rail before a workout has today's lifts, all to come, with the clock a start now would have"

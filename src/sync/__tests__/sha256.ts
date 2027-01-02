@@ -1,0 +1,5 @@
+import { createHash } from 'node:crypto';
+
+/** The host's hash, as a test passes it in. */
+export const sha256 = (text: string): string =>
+  createHash('sha256').update(text, 'utf8').digest('hex');

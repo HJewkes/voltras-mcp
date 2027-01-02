@@ -11,8 +11,8 @@
     {
       "name": "a tap never says the screen shows a skip",
       "file": "src/dashboard/spa/live-page/rest-taps.ts",
-      "find": "{ restId, skipped });",
-      "replace": "{ restId, skipped: skipped && false });",
+      "find": "{ restId, skipped };",
+      "replace": "{ restId, skipped: skipped && false };",
       "kills": ["the rest buttons (VW-1128) skips, then adds time from the skipped screen"]
     },
     {
