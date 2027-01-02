@@ -30,6 +30,21 @@ export function isSetAside({ setAsideUnits }: Units, { client, live }: SlotState
   return deviceId !== undefined && setAsideUnits.has(deviceId);
 }
 
+export interface LeftOutUnit {
+  deviceId: string;
+  /** The slot it was last on, when it still has one. */
+  slot: string | null;
+}
+
+/** Every unit the lifter went on without. Each may be loaded, whatever it read last. */
+export function leftOutUnits(state: Units): LeftOutUnit[] {
+  const slots = [...state.slots.values()];
+  return [...(state.setAsideUnits ?? [])].map((deviceId) => {
+    const last = slots.find((slot) => slot.live.snapshotDevice().deviceId === deviceId);
+    return { deviceId, slot: last?.slotId ?? null };
+  });
+}
+
 /** The lifter went on with one unit, so a lift that needs two on one bar cannot be done. */
 export function isOnOneUnit(state: Units): boolean {
   return (state.setAsideUnits?.size ?? 0) > 0 && connectedSlots(state).length < 2;

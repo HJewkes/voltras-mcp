@@ -10,6 +10,7 @@ import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import type { LeftOutUnit } from '../state/set-aside.js';
 import type { ControlHandlers } from './capture-device-handlers.js';
 import type { CommandResult } from './run-command.js';
 
@@ -18,6 +19,8 @@ export interface WorkoutResult {
   /** `null` when the sessions that ended were not linked to a planned workout. */
   workoutId: string | null;
   units: { slot: string; sessionOpen: boolean }[];
+  /** A warning on "End workout": the lifter went on without these, and they may hold a load. */
+  mayStillBeLoaded?: LeftOutUnit[];
 }
 
 /** The units as one command has them: both parts belong to its own loan (`bindUnits`). */
