@@ -18,7 +18,7 @@ interface DatesSidesProps {
 export function DatesSides({ question: { here, waiting }, picked, onPick }: DatesSidesProps) {
   return (
     <>
-      <Sides label="Programs with the same dates">
+      <Sides label="Programs that overlap">
         <SideCard
           title={programNames(here)}
           sub="In use here"
@@ -39,7 +39,7 @@ export function DatesSides({ question: { here, waiting }, picked, onPick }: Date
         </SideCard>
       </Sides>
       <Words isDim size={15}>
-        The other one is archived, not deleted. To keep both in use, move a block in Program.
+        What you do not pick is archived, not deleted. To keep both in use, move a block in Program.
       </Words>
     </>
   );

@@ -28,7 +28,9 @@ export function VersionsSides({ question, picked, onPick }: VersionsSidesProps) 
         ))}
       </Sides>
       <Words isDim size={15}>
-        Keep both: you train the one you pick, and the other goes to your archived programs.
+        {versions.length === 2
+          ? 'Keep both: you train the one you pick, and the other goes to your archived programs.'
+          : 'Keep all: you train the one you pick, and the others go to your archived programs.'}
       </Words>
       {comparisons.map(({ first, second, groups }) => (
         <Changes

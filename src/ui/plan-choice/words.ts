@@ -4,7 +4,10 @@ import { dayDate, shortDate } from '../planner/dates.js';
 import type { Arrival, DatedProgram, PlanQuestion, SentFrom } from './types.js';
 
 export function headlineFor(question: PlanQuestion): string {
-  if (question.kind === 'dates') return 'Two programs have the same dates';
+  if (question.kind === 'dates') {
+    const programs = question.here.length + 1;
+    return `${programs === 2 ? 'Two' : programs} programs overlap`;
+  }
   const { length } = question.versions;
   return length === 2
     ? 'Your plan was changed on two devices'

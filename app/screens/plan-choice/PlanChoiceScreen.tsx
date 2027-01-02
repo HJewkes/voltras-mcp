@@ -2,7 +2,6 @@ import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
-import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { PlanQuestion } from '../../../src/ui/plan-choice/types';
 import {
@@ -69,7 +68,10 @@ function Question({ question, answer, after }: QuestionProps) {
   const [picked, setPicked] = useState<string | null>(chosen);
   const canSend = picked !== null && picked !== chosen && answer.state !== 'sending';
   const { id } = question;
-  const sub = question.kind === 'versions' ? { sub: question.program } : {};
+  const sub = [
+    ...(question.kind === 'versions' ? [question.program] : []),
+    ...(after > 0 ? [`${after} more after this`] : []),
+  ].join(' · ');
   const use = (keepOthers: boolean): void => {
     if (picked === null) return;
     if (question.kind === 'versions') {
@@ -80,8 +82,7 @@ function Question({ question, answer, after }: QuestionProps) {
   return (
     <Screen
       title={headlineFor(question)}
-      {...sub}
-      action={after > 0 && <Tag>{after === 1 ? '1 more after this' : `${after} more`}</Tag>}
+      {...(sub !== '' && { sub })}
       footer={
         <Footer state={answer.state}>
           <Act tone="main" isWide isDisabled={!canSend} onPress={() => use(false)}>
@@ -89,7 +90,7 @@ function Question({ question, answer, after }: QuestionProps) {
           </Act>
           {question.kind === 'versions' && (
             <Act isWide isDisabled={!canSend} onPress={() => use(true)}>
-              Keep both
+              {question.versions.length === 2 ? 'Keep both' : 'Keep all'}
             </Act>
           )}
         </Footer>

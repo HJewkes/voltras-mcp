@@ -1,6 +1,6 @@
-import { type ReactElement, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
-import { getSemanticColors, Surface } from '@titan-design/react-ui';
+import { Children, type ReactElement, type ReactNode } from 'react';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { getSemanticColors, primitiveBreakpoints, Surface } from '@titan-design/react-ui';
 
 import { Words } from '../planner/parts/Words';
 
@@ -22,12 +22,12 @@ export function SideCard({ title, sub, isPicked, onPick, children }: SideCardPro
       accessibilityRole="radio"
       accessibilityLabel={`${title}, ${sub}`}
       accessibilityState={{ checked: isPicked }}
-      style={{ flex: 1, minWidth: 0 }}
+      style={{ flexGrow: 1 }}
     >
       <Surface
         raise={1}
         style={{
-          ...{ flex: 1, padding: 14, gap: 8, borderRadius: 12, borderWidth: 2, minHeight: 76 },
+          ...{ flexGrow: 1, padding: 14, gap: 8, borderRadius: 12, borderWidth: 2, minHeight: 76 },
           borderColor: isPicked ? t['brand-primary'] : t['hairline-default'],
         }}
       >
@@ -66,13 +66,19 @@ function Mark({ isOn }: { isOn: boolean }): ReactElement {
   );
 }
 
-/** Side by side, also on an iPhone: a choice reads best next to the other one. */
-export const Sides = ({ label, children }: { label: string; children: ReactNode }) => (
-  <View
-    accessibilityRole="radiogroup"
-    accessibilityLabel={label}
-    style={{ flexDirection: 'row', alignItems: 'stretch', gap: 10 }}
-  >
-    {children}
-  </View>
-);
+/** Two stand side by side, also on an iPhone. There, more than two stand under each other. */
+export function Sides({ label, children }: { label: string; children: ReactNode }): ReactElement {
+  const isPhone = useWindowDimensions().width < primitiveBreakpoints.sm;
+  const isStacked = isPhone && Children.count(children) > 2;
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+      style={{ flexDirection: isStacked ? 'column' : 'row', alignItems: 'stretch', gap: 10 }}
+    >
+      {Children.map(children, (side) => (
+        <View style={isStacked ? {} : { flex: 1, minWidth: 0 }}>{side}</View>
+      ))}
+    </View>
+  );
+}
