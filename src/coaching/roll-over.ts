@@ -30,7 +30,7 @@ import { missedDays } from './week-days.js';
 const VERDICT_TEXTS: Readonly<Record<GoalVerdict, string>> = {
   met: 'You met this goal.',
   missed: 'You did not reach this goal.',
-  too_little_data: 'Too few sessions to judge this goal. That is not a miss.',
+  too_little_data: 'Not enough sessions yet to judge this goal. That is not a miss.',
   not_measurable: 'Nothing measures this goal, so it cannot be judged. That is not a miss.',
 };
 

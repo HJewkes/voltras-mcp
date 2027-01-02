@@ -138,37 +138,58 @@ function goes(block: EndedBlock, exerciseId: string, why: Why, to?: Exercise): L
   return { exerciseId, trend: trendOf(block, exerciseId), keep: false, reason };
 }
 
-/** `planned` is the lifts the block ended on, in plan order. */
-export function chooseLifts(block: EndedBlock, planned: readonly string[]): LiftChoices {
-  const shareKey =
-    block.input.tier === 'beginner' ? 'beginnerMostSwappedShare' : 'mostSwappedShare';
-  let left = Math.floor(planned.length * COACH_NUMBERS[shareKey].value);
-  const wanted = planned
+interface Wanted {
+  readonly id: string;
+  readonly why: Why;
+}
+
+/** One lift that should go: what takes its place, or why it stays after all. */
+function settle(
+  block: EndedBlock,
+  { id, why }: Wanted,
+  taken: ReadonlySet<string>,
+  isFull: boolean,
+): { readonly verdict: LiftVerdict; readonly to?: string } {
+  const name = nameOf(id);
+  if (!isForPain(why) && isFull) {
+    const text = `${name} stays: enough other lifts change in the next block.`;
+    return { verdict: stays(block, id, reasonOf('swap_limit', text, [shareKeyOf(block)])) };
+  }
+  const to = replacementFor(block, id, why, taken);
+  if (to === undefined && !isForPain(why)) {
+    const text = `${name} stays: no other lift you can do trains just the same muscles.`;
+    return { verdict: stays(block, id, reasonOf(`no_swap_${why}`, text)) };
+  }
+  return { verdict: goes(block, id, why, to), ...(to === undefined ? {} : { to: to.id }) };
+}
+
+const shareKeyOf = ({ input }: EndedBlock) =>
+  input.tier === 'beginner' ? 'beginnerMostSwappedShare' : 'mostSwappedShare';
+
+const wantedOf = (block: EndedBlock, planned: readonly string[]): Wanted[] =>
+  planned
     .flatMap((id) => {
       const why = whyGo(block, id);
       return why === null ? [] : [{ id, why }];
     })
     .sort((a, b) => ORDER.indexOf(a.why) - ORDER.indexOf(b.why));
+
+/** `planned` is the lifts the block ended on, in plan order. */
+export function chooseLifts(block: EndedBlock, planned: readonly string[]): LiftChoices {
+  const most = Math.floor(planned.length * COACH_NUMBERS[shareKeyOf(block)].value);
   const verdicts = new Map(planned.map((id) => [id, stays(block, id, keptReason(block, id))]));
   const swaps = new Map<string, string>();
   const leftOut: string[] = [];
-  for (const { id, why } of wanted) {
-    const name = nameOf(id);
-    if (!isForPain(why) && left <= 0) {
-      const text = `${name} stays: enough other lifts change in the next block.`;
-      verdicts.set(id, stays(block, id, reasonOf('swap_limit', text, [shareKey])));
-      continue;
-    }
-    const to = replacementFor(block, id, why, new Set([...planned, ...swaps.values()]));
-    if (to === undefined && !isForPain(why)) {
-      const text = `${name} stays: no other lift you can do trains just the same muscles.`;
-      verdicts.set(id, stays(block, id, reasonOf(`no_swap_${why}`, text)));
-      continue;
-    }
-    verdicts.set(id, goes(block, id, why, to));
+  let gone = 0;
+  for (const wanted of wantedOf(block, planned)) {
+    const { id, why } = wanted;
+    const taken = new Set([...planned, ...swaps.values()]);
+    const { verdict, to } = settle(block, wanted, taken, gone >= most);
+    verdicts.set(id, verdict);
+    if (verdict.keep) continue;
+    gone += 1;
     leftOut.push(id, ...(isForPain(why) ? alike(id, planned) : []));
-    if (to !== undefined) swaps.set(id, to.id);
-    left -= 1;
+    if (to !== undefined) swaps.set(id, to);
   }
   return { lifts: [...verdicts.values()], swaps, leftOut };
 }

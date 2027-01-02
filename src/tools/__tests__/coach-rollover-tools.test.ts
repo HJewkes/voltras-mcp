@@ -57,8 +57,8 @@ beforeEach(async () => {
   await store.putTrainingProfile({
     userId: LOCAL_USER_ID,
     declaredTier: 'intermediate',
-    yearsTraining: 3,
-    historyConsistent: true,
+    yearsTraining: 6,
+    lastBreakMonths: 0,
     everPlateaued: true,
     daysReliable: 2,
     updatedAt: '2026-03-01T12:00:00.000Z',
