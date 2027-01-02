@@ -6,6 +6,7 @@
     "**/__tests__/**",
     "**/*.test.ts",
     "**/*.spec.ts",
+    "src/sync/testing",
     "src/dashboard/spa"
   ]
 }
