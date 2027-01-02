@@ -81,6 +81,14 @@ export const PlanWeekReviewInput = z
   })
   .strict();
 
+export const PlanBlockRollOverInput = PlanWeekReviewInput.extend({
+  blockId: IdSchema.optional(),
+  goal: z.enum(['hypertrophy', 'strength']).optional(),
+  startsOn: LocalDate.optional(),
+  lightBlock: z.boolean().optional(),
+  daysWanted: z.number().int().min(1).max(7).optional(),
+}).strict();
+
 export const PlanWeekAnswerChangeInput = z
   .object({
     key: z.string().min(1),

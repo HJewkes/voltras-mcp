@@ -33,10 +33,16 @@ class ToolError extends UserFacingError {
   }
 }
 
+/** The `advisory_decisions.code` of a block drafted on its own, and of one rolled over. */
+export const BLOCK_DRAFT_CODE = 'block_draft';
+export const BLOCK_ROLLOVER_CODE = 'block_rollover';
+
 export interface AcceptedDraft {
   readonly goal: BlockGoal;
   readonly startsOn: string;
   readonly draft: BlockDraft;
+  /** A light block is stored as one, so the next one does not build on its few sets. */
+  readonly light?: boolean | undefined;
 }
 
 /** The program named, else the one in force, else a new one. */
@@ -62,7 +68,7 @@ export async function programFor(
 export async function writeBlock(
   state: ServerState,
   program: StoredTrainingProgram,
-  { goal, startsOn, draft }: AcceptedDraft,
+  { goal, startsOn, draft, light }: AcceptedDraft,
   name: string | undefined,
 ): Promise<StoredTrainingBlock> {
   const { store } = state;
@@ -73,7 +79,7 @@ export async function writeBlock(
     programId: program.id,
     orderIndex,
     name: name ?? `Block ${orderIndex + 1}`,
-    focus: goal,
+    focus: light === true ? 'deload' : goal,
     weeksCount: draft.weeks.length,
   };
   const weeks = draft.weeks.map(

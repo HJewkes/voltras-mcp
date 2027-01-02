@@ -91,8 +91,14 @@ function hasRecovered({ reports }: EndedBlock, exerciseId: string): boolean {
   });
 }
 
-export function setsToOpen(block: EndedBlock, exerciseId: string, didFinish: boolean): number {
+/** `undefined`: as many as a first block gets. */
+export function setsToOpen(
+  block: EndedBlock,
+  exerciseId: string,
+  didFinish: boolean,
+): number | undefined {
   const { input } = block;
+  if (block.wasLight) return undefined;
   const sets = openingSets(block, exerciseId);
   if (input.chosen?.lightBlock === true) {
     return Math.max(1, Math.floor(sets * COACH_NUMBERS.easyWeekShare.value.sets));

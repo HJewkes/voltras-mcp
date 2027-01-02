@@ -111,7 +111,13 @@ function dayOffers(
 function loadsStillRose(block: EndedBlock, planned: readonly string[]): boolean {
   const last = block.hardWeeks.at(-1);
   const [before, latest] = block.ordinaryWeeks.slice(-2);
-  if (block.hadBreak || before === undefined || latest !== last || latest === undefined)
+  if (
+    block.hadBreak ||
+    block.wasLight ||
+    before === undefined ||
+    latest !== last ||
+    latest === undefined
+  )
     return false;
   const moves = planned.flatMap((id) => {
     const [from, to] = [topInWeek(block, id, before), topInWeek(block, id, latest)];
@@ -135,13 +141,18 @@ function carriedLift(
   const rows =
     block.hardWeeks.at(-1) === undefined ? [] : rowsOf(block.hardWeeks.at(-1)!, exerciseId);
   const highs = rows.flatMap(({ repsHigh }) => (repsHigh === null ? [] : [repsHigh]));
+  const sets = setsToOpen(block, exerciseId, didFinish);
   return {
     exerciseId,
-    sets: setsToOpen(block, exerciseId, didFinish),
+    ...(sets === undefined ? {} : { sets }),
     load: openingLoad(block, exerciseId),
     ...(highs.length === 0 ? {} : { repsHigh: Math.max(...highs) }),
   };
 }
+
+/** The length of the last block that was not a light one. */
+const lastHardLength = ({ pastBlocks }: RolloverInput): number =>
+  pastBlocks.filter(({ light }) => !light).at(-1)?.hardWeeks ?? 0;
 
 function carryOf(
   block: EndedBlock,
@@ -156,11 +167,11 @@ function carryOf(
     if (to === undefined) return leftOut.includes(id) ? [] : [carriedLift(block, id, didFinish)];
     const sets = setsToOpen(block, id, didFinish);
     const load = startingLoad(base, to, base.startsOn);
-    return [{ exerciseId: to, sets, load, insteadOf: id }];
+    return [{ exerciseId: to, ...(sets === undefined ? {} : { sets }), load, insteadOf: id }];
   });
   return {
     fromBlockId: input.blockId,
-    hardWeeks: hardWeeks.length + added,
+    hardWeeks: (block.wasLight ? lastHardLength(input) : hardWeeks.length) + added,
     light: input.chosen?.lightBlock === true,
     lifts,
     ...(leftOut.length === 0 ? {} : { leftOut }),

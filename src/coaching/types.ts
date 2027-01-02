@@ -250,7 +250,8 @@ export interface CarryOver {
   readonly light: boolean;
   readonly lifts: readonly {
     readonly exerciseId: string;
-    readonly sets: number;
+    /** Absent: as many as a first block gets. */
+    readonly sets?: number;
     readonly load: StartingLoad;
     /** The top of its rep range when the block ended. Fewer reps now make the same load light. */
     readonly repsHigh?: number;

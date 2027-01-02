@@ -520,6 +520,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'The lifter answers a draft they have seen',
     rule: 'Never accept for them. When it is refused over movements to avoid, or as out of date, draft again and show the new one',
   },
+  'plan.block.roll_over': {
+    job: 'planWrite',
+    when: 'A block is over or in its last week',
+    rule: 'Ask about pain, recovery and lifts to change first. Read out how each goal went; too little data is not a miss. Put each offer as a question, then show the draft and answer it with `plan.block.answer_draft`',
+  },
   'plan.week.review': {
     job: 'planWrite',
     when: 'A training week is done, or a planned day was missed',

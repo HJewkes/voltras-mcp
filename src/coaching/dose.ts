@@ -325,7 +325,7 @@ function tierSets(input: DoseInput): SetsWanted {
 function setsWanted(exerciseId: string, input: DoseInput): SetsWanted {
   const carried = input.carry?.lifts.find((lift) => lift.exerciseId === exerciseId);
   const wanted =
-    carried === undefined
+    carried?.sets === undefined
       ? tierSets(input)
       : {
           sets: carried.sets,

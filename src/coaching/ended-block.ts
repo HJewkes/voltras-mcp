@@ -29,6 +29,8 @@ export interface EndedBlock {
   /** A break or its climb back touched this block, or is still running when the next one starts. */
   readonly hadBreak: boolean;
   readonly reports: readonly LifterReport[];
+  /** Few sets on purpose, so neither its sets nor its length say how the next should be. */
+  readonly wasLight: boolean;
 }
 
 /** The last day of the climb back from the latest closed break, and the break's own end. */
@@ -76,6 +78,7 @@ export function readEndedBlock(input: RolloverInput): EndedBlock {
     hardWeeks,
     ordinaryWeeks,
     hadBreak: (back !== null && back.endsOn >= startsOn) || returnOn(base, base.startsOn) !== null,
+    wasLight: input.pastBlocks.some(({ blockId, light }) => blockId === input.blockId && light),
     reports: reports.filter(({ on }) => on >= startsOn),
   };
 }

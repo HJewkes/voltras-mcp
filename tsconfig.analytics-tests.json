@@ -15,6 +15,8 @@
     "src/coaching/__tests__/movements.test.ts",
     "src/coaching/__tests__/numbers.test.ts",
     "src/coaching/__tests__/pick-lifts.test.ts",
+    "src/coaching/__tests__/roll-over.test.ts",
+    "src/coaching/__tests__/roll-over-sim.test.ts",
     "src/coaching/__tests__/split-dose-grid.test.ts",
     "src/coaching/__tests__/split.test.ts",
     "src/coaching/__tests__/types.test.ts",
@@ -26,6 +28,7 @@
     "src/coaching/__tests__/sim/year.test.ts",
     "src/tools/__tests__/coach-draft-tools.test.ts",
     "src/tools/__tests__/coach-input.test.ts",
+    "src/tools/__tests__/coach-rollover-tools.test.ts",
     "src/tools/__tests__/coach-week-tools.test.ts"
   ],
   "include": []
