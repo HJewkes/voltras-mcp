@@ -20,6 +20,9 @@ const MONTHS = [
 
 export const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
+/** Keeps `Jan 9` on one line. */
+const unbroken = (text: string): string => text.replaceAll(' ', '\u00a0');
+
 /** `Jan 12, 2026`. */
 export const longDate = (day: string): string => `${shortDate(day)}, ${day.slice(0, 4)}`;
 
@@ -81,11 +84,11 @@ export function partTexts(view: ProgressView): Record<Exclude<ProgressPart, 'goa
     calendar:
       since === null
         ? 'No workouts yet'
-        : `${plural(workouts, 'workout')} since ${longDate(since)}`,
+        : `${plural(workouts, 'workout')} since ${unbroken(longDate(since))}`,
     records:
       newestRecord === null
         ? 'No records yet'
-        : `Newest: ${newestRecord.lift.name}, ${shortDate(newestRecord.on)}`,
+        : `Newest: ${newestRecord.lift.name}, ${unbroken(shortDate(newestRecord.on))}`,
     muscles:
       mostTrained === null
         ? 'No sets in the last full week'
