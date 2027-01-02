@@ -19,7 +19,7 @@ import { bestSingle, dayOfSession, readLiftDays } from './lift-days.js';
 import {
   readBreaks,
   readDatedBlocks,
-  readLinks,
+  readEasy,
   readWeek,
   type DatedBlock,
   type StoredDay,
@@ -62,7 +62,7 @@ async function resultOf(
   { calendar }: DatedBlock,
   weeks: readonly StoredWeek[],
 ): Promise<NonNullable<BlockView['result']>> {
-  const { isEasy } = await readLinks(reads, blocks);
+  const isEasy = await readEasy(reads, blocks);
   const days = weeks.flatMap((week) => week.days);
   const ids = [...new Set(days.flatMap(({ rows }) => rows.map(({ exerciseId }) => exerciseId)))];
   const gains = await Promise.all(
@@ -124,7 +124,7 @@ async function doneFor(reads: Reads, day: StoredDay, blocks: readonly DatedBlock
   return pastWorkout(
     reads,
     { on, name: day.template.name, sessions },
-    (await readLinks(reads, blocks)).isEasy,
+    await readEasy(reads, blocks),
   );
 }
 

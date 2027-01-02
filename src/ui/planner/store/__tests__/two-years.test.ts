@@ -21,6 +21,7 @@ import { exercises } from './made-up-store.js';
 
 const NOW = new Date('2026-10-14T15:00:00.000Z');
 const LIFTS = [CHEST_PRESS, ROW, SQUAT, SHOULDER_PRESS, LAT_PULLDOWN, BICEP_CURL];
+const GOAL_LIFTS = [CHEST_PRESS, ROW, SQUAT];
 const WEEKS = 104;
 const BLOCK_WEEKS = 6;
 
@@ -40,6 +41,7 @@ const TWO_YEARS: Persona = {
     ...{ weeklyGain: 0.002, startHour: 18 },
   },
   body: { startLbs: 180, weighInsPerWeek: 3, weeklyCheckins: false },
+  goals: GOAL_LIFTS.map(({ exerciseId }) => ({ exerciseId, level: 'specialize' })),
 };
 
 let store: SessionStore;
@@ -62,8 +64,11 @@ async function sayWhatLoadsCount(blockId: string): Promise<void> {
   }
 }
 
-/** Every read a page may make, and how many lifts' or workouts' sets are among them. */
-const PAGES: readonly [PlannerQuery, { reads: number; setReads: number }][] = [
+/**
+ * Every read a page may make, and how many lifts' or workouts' sets are among them. `trends`: the
+ * goal rules fit a line through each goal lift's last weeks, which reads those weeks' reps.
+ */
+const PAGES: readonly [PlannerQuery, { reads: number; setReads: number; trends?: number }][] = [
   [{ page: 'today' }, { reads: 800, setReads: 10 }],
   [{ page: 'program' }, { reads: 50, setReads: 0 }],
   [
@@ -72,12 +77,26 @@ const PAGES: readonly [PlannerQuery, { reads: number; setReads: number }][] = [
   ],
   [
     { page: 'block', blockId: 'two-years-block-10' },
-    { reads: 350, setReads: 35 },
+    { reads: 350, setReads: 40 },
   ],
   [
     { page: 'workout', dayId: 'two-years-week-104-workout-1' },
     { reads: 250, setReads: 10 },
   ],
+  [{ page: 'calendar' }, { reads: 700, setReads: 1 }],
+  [
+    { page: 'past_workout', sessionId: 'two-years-session-50-2' },
+    { reads: 700, setReads: 1 },
+  ],
+  [{ page: 'records' }, { reads: 200, setReads: 1 }],
+  [
+    { page: 'lift', exerciseId: ROW.exerciseId },
+    { reads: 200, setReads: 1 },
+  ],
+  [{ page: 'muscles' }, { reads: 120, setReads: 4 }],
+  [{ page: 'bodyweight' }, { reads: 1, setReads: 0 }],
+  [{ page: 'goals' }, { reads: 850, setReads: 1, trends: GOAL_LIFTS.length }],
+  [{ page: 'progress' }, { reads: 850, setReads: 2, trends: GOAL_LIFTS.length }],
 ];
 
 /** The store's reads that bring every rep of a set with them. */
@@ -111,7 +130,8 @@ describe('two years of training', () => {
     );
 
     expect(kind).toBe('found');
-    expect(asked.filter((name) => WITH_REPS.includes(name))).toEqual([]);
+    const withReps = asked.filter((name) => WITH_REPS.includes(name)).length;
+    expect(withReps).toBeLessThanOrEqual(most.trends ?? 0);
     expect(setReads).toBeLessThanOrEqual(most.setReads);
     expect(asked.length).toBeLessThanOrEqual(most.reads);
   });

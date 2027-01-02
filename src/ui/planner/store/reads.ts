@@ -7,8 +7,7 @@ import { freeWeightOf } from '../../../coaching/pick-lifts.js';
 import { isLoggedLift } from '../../../exercises/logged-lift.js';
 import { titanMusclesFor } from '../../../dashboard/read-models/muscle-set-scope.js';
 import { readLiftUnits, type LiftUnits } from '../../../plan/lift-units.js';
-import { needsRepRows } from '../../../state/bar-count.js';
-import { barPairsByGroup, statedCardCoupling } from '../../../store/bar-efforts.js';
+import { statedCardCoupling, withNeededReps } from '../../../store/bar-efforts.js';
 import {
   LOCAL_USER_ID,
   type ExerciseSetsFilter,
@@ -22,12 +21,16 @@ import type { Lift } from '../types.js';
 
 export interface PlannerDeps {
   readonly store: SessionStore;
+  /**
+   * The catalog the whole process uses: call workout-analytics' `setCatalog` before the first read,
+   * as `server-state.ts` does. The goal rules look lifts up there, and throw when it is empty.
+   */
   readonly exercises: { getById(id: string): Exercise | undefined };
   readonly now: () => Date;
 }
 
 /** Ask once for each key, and hand the same answer to everyone who asks again. */
-function once<T>(fetch: (key: string) => Promise<T>): (key: string) => Promise<T> {
+export function once<T>(fetch: (key: string) => Promise<T>): (key: string) => Promise<T> {
   const asked = new Map<string, Promise<T>>();
   return (key) => {
     const answer = asked.get(key) ?? fetch(key);
@@ -72,7 +75,7 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
   );
   const sets = once(async (exerciseId) => {
     const heads = await headsOf('exerciseId', exerciseId);
-    return withNeededReps({ store }, heads, await coupling(exerciseId));
+    return withNeededReps(store, heads, await coupling(exerciseId));
   });
   /** One lift's own rows, for the readers that take a store. */
   const liftStore = {
@@ -114,19 +117,6 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
     ),
     coupling,
   };
-}
-
-/** Rep rows are read for one thing: a bar's set that its two units did not count alike. */
-export async function withNeededReps(
-  { store }: Pick<PlannerDeps, 'store'>,
-  heads: readonly SetHead[],
-  coupling: UnitCoupling | undefined,
-): Promise<SetHead[]> {
-  const pairs = [...barPairsByGroup(heads, coupling).values()];
-  const wanted = new Set(pairs.filter(([a, b]) => needsRepRows(a, b)).flat());
-  return Promise.all(
-    heads.map(async (head) => (wanted.has(head) ? ((await store.getSet(head.id)) ?? head) : head)),
-  );
 }
 
 /** A lift the catalog does not know keeps its id for a name, and no muscles. */

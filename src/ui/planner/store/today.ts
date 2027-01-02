@@ -3,9 +3,7 @@
 import { addDays, mondayOf } from '../../../plan/block-calendar.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../../../plan/current-block.js';
 import { skipCost } from '../../../coaching/week-days.js';
-import { buildMuscleWeekView } from '../../../dashboard/read-models/muscle-week.js';
 import { nameKey, todaysMuscles } from '../../../dashboard/read-models/todays-look.js';
-import { localMidnightIso } from '../../../analytics/training-days.js';
 import { findNextWorkout } from '../../../tools/plan-tools.js';
 import type {
   MuscleToday,
@@ -26,11 +24,12 @@ import {
   readDatedBlocks,
   readDay,
   readDone,
-  readLinks,
+  readEasy,
   type DatedBlock,
   type StoredDay,
   type StoredWeek,
 } from './plan.js';
+import { plannedSets, setsDone } from './muscles.js';
 import { freeDaysFor, readWeeks } from './program.js';
 import type { Reads } from './reads.js';
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
@@ -59,7 +58,7 @@ async function readPlan(reads: Reads): Promise<Plan> {
     read,
     current: dated === undefined ? null : { dated, weeks },
     week: weeks.find(isNow) ?? null,
-    isEasy: (await readLinks(reads, blocks)).isEasy,
+    isEasy: await readEasy(reads, blocks),
   };
 }
 
@@ -72,7 +71,7 @@ export async function readToday(reads: Reads): Promise<PlannerRead<TodayView>> {
     today: reads.today,
     news: await readNews(reads, plan, breakOn(reads.today)),
     workout: day === null ? null : await todayWorkout(reads, day, plan.isEasy),
-    muscles: await musclesToday(reads, day),
+    muscles: await musclesToday(reads, day, week),
     week:
       current === null || week === null
         ? null
@@ -159,23 +158,25 @@ async function lastTimeOf(
   return pastWorkout(reads, { ...latest, sessions }, isEasy);
 }
 
-/** Today's planned sets, and the week's done sets with today's still to come. */
-async function musclesToday(reads: Reads, day: StoredDay | null): Promise<MuscleToday[]> {
-  const catalog = (id: string) => reads.exercises.getById(id);
-  const planned = day === null ? [] : todaysMuscles(day.rows, catalog);
-  const from = localMidnightIso(mondayOf(reads.today));
-  const inWeek = [...(await reads.trainingSessions()).values()].filter(
-    ({ startedAt }) => startedAt >= from,
+/** The week holds what is done, today, and the days still to come. */
+async function musclesToday(
+  reads: Reads,
+  day: StoredDay | null,
+  week: StoredWeek | null,
+): Promise<MuscleToday[]> {
+  const others = (week?.days ?? []).filter(({ template }) => template.id !== day?.template.id);
+  const toCome = plannedSets(
+    reads,
+    others.filter(({ status }) => status === 'planned'),
   );
-  const sets = (await Promise.all(inWeek.map(({ id }) => reads.setsOfSession(id)))).flat();
-  const done = buildMuscleWeekView({ sets, catalog, now: new Date(reads.nowIso) }).muscles;
+  const planned = plannedSets(reads, day === null ? [] : [day]);
   const isAhead = day !== null && day.sessions.length === 0;
-  return done
-    .map(({ muscle, sets: before }) => {
-      const today = planned.find((one) => one.muscle === muscle)?.sets ?? 0;
-      return { muscle, today, week: before + (isAhead ? today : 0) };
+  return (await setsDone(reads, mondayOf(reads.today)))
+    .map(({ muscle, sets }) => {
+      const today = planned(muscle);
+      return { muscle, today, week: sets + (isAhead ? today : 0) + toCome(muscle) };
     })
-    .filter(({ today, week }) => today > 0 || week > 0)
+    .filter(({ today, week: inWeek }) => today > 0 || inWeek > 0)
     .sort((a, b) => b.today - a.today || b.week - a.week);
 }
 

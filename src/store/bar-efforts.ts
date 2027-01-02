@@ -17,7 +17,7 @@
 // load drift) do not come through here: they stay at the per-unit scale they act on.
 
 import { getStatedCoupling } from '../analytics/setup-cards.js';
-import { barCountOfStoredPair } from '../state/bar-count.js';
+import { barCountOfStoredPair, needsRepRows } from '../state/bar-count.js';
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { log } from '../logger.js';
 import type {
@@ -113,6 +113,34 @@ function totalLoad(a: number | undefined, b: number | undefined): number | undef
 /** The store slice the effort read needs. A store with no setup cards reads none stated. */
 export type BarEffortStore = Pick<SessionStore, 'getSetsForExercise'> &
   Partial<Pick<SessionStore, 'listExerciseSetups'>>;
+
+/** A store that cannot leave the rep rows out gives whole sets, which read the same. */
+export type SetHeadStore = BarEffortStore & Partial<Pick<SessionStore, 'listSetHeads' | 'getSet'>>;
+
+/** One exercise's training sets for a reader that only counts reps (VW-1298). */
+export async function getSetHeadsForExercise(
+  store: SetHeadStore,
+  key: { userId: string; exerciseId: string },
+): Promise<SetHead[]> {
+  if (store.listSetHeads === undefined) return store.getSetsForExercise(key);
+  const heads = await store.listSetHeads({ exerciseId: key.exerciseId });
+  return withNeededReps(store, heads, await statedCardCoupling(store, key));
+}
+
+/** Rep rows are read for one thing: a bar's set that its two units did not count alike. */
+export async function withNeededReps(
+  store: Partial<Pick<SessionStore, 'getSet'>>,
+  heads: readonly SetHead[],
+  card: UnitCoupling | undefined,
+): Promise<SetHead[]> {
+  const pairs = [...barPairsByGroup(heads, card).values()];
+  const wanted = new Set(pairs.filter(([a, b]) => needsRepRows(a, b)).flat());
+  return Promise.all(
+    heads.map(async (head) =>
+      wanted.has(head) ? ((await store.getSet?.(head.id)) ?? head) : head,
+    ),
+  );
+}
 
 /** One exercise's rows as efforts, with the card's stated coupling applied. */
 export async function getEffortSetsForExercise(

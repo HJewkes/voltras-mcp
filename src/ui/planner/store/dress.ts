@@ -17,6 +17,7 @@ import type {
 } from '../types.js';
 import { effortsFor } from './lift-days.js';
 import { plannedLoad } from './loads.js';
+import { weekMuscles } from './muscles.js';
 import type { BreakOn, DatedBlock, StoredDay, StoredWeek } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
 
@@ -113,6 +114,9 @@ export async function planWeek(
     endsOn,
     note,
     days: await Promise.all(week.days.map((day) => planDay(reads, day, isLater))),
+    muscles: (await weekMuscles(reads, week, startsOn)).sort(
+      (a, b) => (b.planned ?? 0) - (a.planned ?? 0),
+    ),
   };
 }
 

@@ -100,6 +100,8 @@ export async function fetchGoalProgressViews(
   store: GoalProgressStore,
   priority: StoredPriority,
   now: Date,
+  /** The fatigue note beside a goal reads every rep of the lift, and decides no status. */
+  { withFatigue = true }: { withFatigue?: boolean } = {},
 ): Promise<GoalProgressView[]> {
   const answers = await readOfferAnswers(store);
   const targets = (await store.listGoalTargets({ priorityId: priority.id })).filter(
@@ -109,7 +111,7 @@ export async function fetchGoalProgressViews(
   const context = await readDerivationContext({ store }, priority);
   const views: GoalProgressView[] = [];
   for (const target of targets) {
-    const view = await viewFor(store, { priority, target, context, answers, now });
+    const view = await viewFor(store, { priority, target, context, answers, now, withFatigue });
     if (view !== undefined) views.push(view);
   }
   return views;
@@ -123,6 +125,7 @@ async function viewFor(
     context: Awaited<ReturnType<typeof readDerivationContext>>;
     answers: OfferAnswers;
     now: Date;
+    withFatigue: boolean;
   },
 ): Promise<GoalProgressView | undefined> {
   const { priority, target } = read;
@@ -138,7 +141,7 @@ async function viewFor(
     scale === 'unresolved'
       ? { actuals: [], plateauVerdict: undefined }
       : await readActuals(store, target, read.now, scale === 'per_unit');
-  const fatigue = await readFatigue(store, target);
+  const fatigue = read.withFatigue ? await readFatigue(store, target) : undefined;
   const wholeBody = await readWholeBody(store, target, read.now);
   return buildGoalProgressView({
     priority,

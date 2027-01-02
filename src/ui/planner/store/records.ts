@@ -1,9 +1,12 @@
 // What a lift's records are (VW-1298). Easy weeks set none, and nothing is compared across a change
 // in what the number counts or across a restart of the lift's history.
 
+import { addDays } from '../dates.js';
 import { bestSingle, judgeLift, type IsEasy, type JudgedLift } from './lift-days.js';
 import type { DoneSet, LiftDay, LiftRecord } from '../types.js';
 import { liftOf, type Reads } from './reads.js';
+
+const NEW_DAYS = 30;
 
 /** Null: the lift was never done. */
 export async function readRecord(
@@ -29,15 +32,14 @@ export async function readRecord(
       heaviest === undefined
         ? null
         : { on: heaviest.day.on, set: full.get(heaviest.day.on)!.sets[heaviest.at]! },
-    bestSingle: best === undefined ? null : singleOf(full.get(best.day.on)!, best.single),
+    bestSingle: best === undefined ? null : singleOf(full.get(best.day.on)!),
+    isNew: best !== undefined && best.day.on >= addDays(reads.today, -NEW_DAYS),
   };
   return { record, judged };
 }
 
-function singleOf({ on, top }: LiftDay, single: number): LiftRecord['bestSingle'] {
-  const from = top!;
-  return { on, from, estimate: { ...from.load!, lbs: Math.round(single) } };
-}
+const singleOf = ({ on, top, bestSingle: estimate }: LiftDay): LiftRecord['bestSingle'] =>
+  top === null || estimate === null ? null : { on, from: top, estimate };
 
 /** The days since the last restart whose numbers count what the newest one does. */
 function comparable({ days, restartedOn }: JudgedLift): LiftDay[] {

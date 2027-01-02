@@ -1,8 +1,5 @@
 // The Progress pages, read from the store (VW-1298).
 
-import { localMidnightIso } from '../../../analytics/training-days.js';
-import { buildMuscleWeekView } from '../../../dashboard/read-models/muscle-week.js';
-import { todaysMuscles } from '../../../dashboard/read-models/todays-look.js';
 import { addDays, mondayOf, weekdayIndex } from '../dates.js';
 import type {
   Attendance,
@@ -17,12 +14,19 @@ import type {
   PlannerRead,
   ProgressView,
 } from '../types.js';
-import { bodyweightNow, readBodyweight, readWeighIns } from './bodyweight.js';
+import {
+  bodyweightNow,
+  changeOver,
+  readBodyweight,
+  readWeighIns,
+  weighedWeeks,
+} from './bodyweight.js';
 import { blockSummary } from './dress.js';
 import { readGoals } from './goals.js';
 import { judgeLift, type IsEasy } from './lift-days.js';
 import { readLog, summaries } from './log.js';
-import { readDatedBlocks, readWeek, type DatedBlock, type StoredWeek } from './plan.js';
+import { weekMuscles } from './muscles.js';
+import { readDatedBlocks, readEasy, readWeek, type DatedBlock, type StoredWeek } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
 import { readRecord } from './records.js';
 import { countSets, pastWorkout, summaryOf, type DoneWorkout } from './workouts.js';
@@ -59,7 +63,7 @@ export async function readPastWorkout(
 // --- lifts ---
 
 export async function readRecords(reads: Reads): Promise<PlannerRead<readonly LiftRecord[]>> {
-  const { isEasy } = await readLog(reads, await readDatedBlocks(reads));
+  const isEasy = await readEasy(reads, await readDatedBlocks(reads));
   const records = await Promise.all(
     (await reads.liftsDone()).map((id) => readRecord(reads, id, isEasy)),
   );
@@ -71,10 +75,11 @@ export async function readRecords(reads: Reads): Promise<PlannerRead<readonly Li
 }
 
 export async function readLift(reads: Reads, exerciseId: string): Promise<PlannerRead<LiftView>> {
-  const { isEasy } = await readLog(reads, await readDatedBlocks(reads));
+  const isEasy = await readEasy(reads, await readDatedBlocks(reads));
   const one = await readRecord(reads, exerciseId, isEasy);
   if (one === null) return NONE;
-  return found({ record: one.record, days: await one.judged.dress(one.judged.days) });
+  const days = await one.judged.dress(one.judged.days);
+  return found({ today: reads.today, record: one.record, days });
 }
 
 async function newestRecord(reads: Reads, isEasy: IsEasy): Promise<ProgressView['newestRecord']> {
@@ -104,24 +109,12 @@ async function muscleWeek(
   blocks: readonly DatedBlock[],
   startsOn: string,
 ): Promise<MuscleWeek> {
-  const catalog = (id: string) => reads.exercises.getById(id);
-  const now = new Date(localMidnightIso(startsOn));
-  const sets = await reads.setsBetween(startsOn, addDays(startsOn, 6));
-  const done = buildMuscleWeekView({ sets, catalog, now }).muscles;
   const week = (await weeksIn(reads, blocks, startsOn, startsOn)).at(0);
-  const rows = week?.days.filter(({ status }) => status !== 'skipped').flatMap((day) => day.rows);
-  const planned = rows === undefined ? null : todaysMuscles(rows, catalog);
-  const muscles = done
-    .map((one) => ({
-      muscle: one.muscle,
-      done: one.sets,
-      planned: planned && (planned.find(({ muscle }) => muscle === one.muscle)?.sets ?? 0),
-    }))
-    .filter((one) => one.done > 0 || (one.planned ?? 0) > 0)
-    .sort((a, b) => b.done - a.done);
   return {
-    ...{ startsOn, endsOn: addDays(startsOn, 6), muscles },
+    startsOn,
+    endsOn: addDays(startsOn, 6),
     isEasy: week?.calendar.isDeload ?? false,
+    muscles: (await weekMuscles(reads, week, startsOn)).sort((a, b) => b.done - a.done),
   };
 }
 
@@ -145,7 +138,8 @@ export async function readMuscles(reads: Reads): Promise<PlannerRead<MusclesView
   const blocks = await readDatedBlocks(reads);
   const last = lastWeek(reads.today);
   const mondays = Array.from({ length: SHOWN_WEEKS }, (_, i) => addDays(last, -7 * i));
-  return found({ weeks: await Promise.all(mondays.map((on) => muscleWeek(reads, blocks, on))) });
+  const weeks = await Promise.all(mondays.map((on) => muscleWeek(reads, blocks, on)));
+  return found({ today: reads.today, weeks });
 }
 
 // --- goals, bodyweight and the front page ---
@@ -172,12 +166,19 @@ async function recentAttendance(
   };
 }
 
+function weekOf({ calendar }: DatedBlock, today: string): GoalsView['week'] {
+  const now = calendar.weeks.find(({ startsOn, endsOn }) => startsOn <= today && today <= endsOn);
+  const of = calendar.weeks.filter(({ planWeek }) => planWeek !== null).length;
+  return now?.planWeek == null ? null : { index: now.planWeek, of };
+}
+
 export async function readGoalsPage(reads: Reads): Promise<PlannerRead<GoalsView>> {
   const blocks = await readDatedBlocks(reads);
   const { workouts, isEasy } = await readLog(reads, blocks);
   const current = blocks.find(({ calendar }) => calendar.state === 'current');
   return found({
     block: current === undefined ? null : blockSummary(current),
+    week: current === undefined ? null : weekOf(current, reads.today),
     goals: await readGoals(reads, blocks, isEasy),
     bodyweight: await readBodyweight(reads),
     attendance: await recentAttendance(reads, blocks, workouts),
@@ -186,7 +187,8 @@ export async function readGoalsPage(reads: Reads): Promise<PlannerRead<GoalsView
 
 export async function readBodyweightPage(reads: Reads): Promise<PlannerRead<BodyweightView>> {
   const days = await readWeighIns(reads);
-  return found({ now: bodyweightNow(days, reads.today), days });
+  const weeks = weighedWeeks(days, reads.today);
+  return found({ now: bodyweightNow(days, reads.today), days, weeks, change: changeOver(weeks) });
 }
 
 export async function readProgress(reads: Reads): Promise<PlannerRead<ProgressView>> {

@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an easy week sets a record",
+      "file": "src/ui/planner/store/records.ts",
+      "find": "!isEasy && on >= since",
+      "replace": "on >= since",
+      "kills": ["records leave easy weeks out, and the lift still lists those days"]
+    },
+    {
+      "name": "a set with no load counts as nothing lifted",
+      "file": "src/ui/planner/store/workouts.ts",
+      "find": "unloadedSetCount + oneUnitMissingCount > 0 ? null : volumeLbs",
+      "replace": "volumeLbs",
+      "kills": ["past workouts does not know the weight lifted when one set has no load"]
+    },
+    {
+      "name": "a week with no plan reads as nothing planned",
+      "file": "src/ui/planner/store/muscles.ts",
+      "find": "plan === undefined ? null : plannedSets(reads, plan.days)",
+      "replace": "plannedSets(reads, plan?.days ?? [])",
+      "kills": [
+        "sets for each muscle has no planned number for a week with no plan, and nothing at all for a week off"
+      ]
+    },
+    {
+      "name": "a goal nobody accepted is shown",
+      "file": "src/ui/planner/store/goals.ts",
+      "find": "target.acceptedBy === undefined || ",
+      "replace": "",
+      "kills": ["goals leaves out one not accepted yet, and one that is no load for reps"]
+    }
+  ]
+}

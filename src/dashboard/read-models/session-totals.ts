@@ -17,7 +17,12 @@ import { effortKeyOf } from '../../store/effort-count.js';
 import { partnerOf, readPairRows, type PartnerStore } from '../../store/partner-rows.js';
 import { countedReps, rowOrLoggedReps } from '../../store/rep-count.js';
 import { tonnageLoadLbs } from '../../store/tonnage.js';
-import { LOCAL_USER_ID, type StoredSet, type UnitCoupling } from '../../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type SetHead,
+  type StoredSet,
+  type UnitCoupling,
+} from '../../store/types.js';
 import type { SessionSummaryExercise } from './session-summary-view.js';
 
 export type ExerciseTotals = Pick<
@@ -37,7 +42,15 @@ export async function readExerciseTotals(
   sets: readonly StoredSet[],
 ): Promise<ExerciseTotals> {
   const cards = await readCards(store, exerciseId);
-  const rows = await readPairRows(store, sets);
+  return totalsOf(sets, await readPairRows(store, sets), cards);
+}
+
+/** The same from rows already read. `rows` holds every row of the pairs `sets` belong to. */
+export function totalsOf(
+  sets: readonly SetHead[],
+  rows: readonly SetHead[],
+  cards: LiftCards,
+): ExerciseTotals {
   const efforts = [...new Map(sets.map((set) => [effortKeyOf(set), set])).values()].map((set) =>
     readEffort(set, partnerOf(set, rows), cards),
   );
@@ -62,7 +75,7 @@ interface Effort {
   volume: number | LeftOut;
 }
 
-function readEffort(set: StoredSet, partner: StoredSet | undefined, cards: LiftCards): Effort {
+function readEffort(set: SetHead, partner: SetHead | undefined, cards: LiftCards): Effort {
   if (partner !== undefined) return readPair(set, partner, cards);
   const reps = rowOrLoggedReps(set);
   const work = workOf(set);
@@ -70,7 +83,7 @@ function readEffort(set: StoredSet, partner: StoredSet | undefined, cards: LiftC
   return { reps, volume: isHalfOfAPair(set, cards) ? 'one_unit_missing' : work };
 }
 
-function readPair(set: StoredSet, partner: StoredSet, { coupling }: LiftCards): Effort {
+function readPair(set: SetHead, partner: SetHead, { coupling }: LiftCards): Effort {
   const isBar = readsAsBarRow(set, coupling) && readsAsBarRow(partner, coupling);
   const most = Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner));
   if (set.weightLbs === undefined && partner.weightLbs === undefined) {
@@ -82,25 +95,25 @@ function readPair(set: StoredSet, partner: StoredSet, { coupling }: LiftCards): 
 }
 
 /** One unit's load is missing, or it counted nothing while the other did reps. */
-function isOneSided(set: StoredSet, partner: StoredSet, isBar: boolean): boolean {
+function isOneSided(set: SetHead, partner: SetHead, isBar: boolean): boolean {
   if ((set.weightLbs === undefined) !== (partner.weightLbs === undefined)) return true;
   const repsOf = isBar ? countedReps : rowOrLoggedReps;
   return repsOf(set) > 0 !== repsOf(partner) > 0;
 }
 
 /** The bar's one count at both loads added, so the reps and the volume always agree. */
-function barWork(set: StoredSet, partner: StoredSet): { reps: number; volume: number } {
+function barWork(set: SetHead, partner: SetHead): { reps: number; volume: number } {
   const effort = barEffortOf(set, partner);
   return { reps: rowOrLoggedReps(effort), volume: workOf(effort) ?? 0 };
 }
 
-function workOf(set: StoredSet): number | undefined {
+function workOf(set: SetHead): number | undefined {
   const load = tonnageLoadLbs(set);
   return load === undefined ? undefined : load * rowOrLoggedReps(set);
 }
 
 /** Both units' rows as the one set the bar did. */
-export function barEffortOf(set: StoredSet, partner: StoredSet): StoredSet {
+export function barEffortOf(set: SetHead, partner: SetHead): SetHead {
   return mergeBarPair(partner.startedAt < set.startedAt ? [partner, set] : [set, partner]);
 }
 
@@ -108,7 +121,7 @@ export function barEffortOf(set: StoredSet, partner: StoredSet): StoredSet {
  * A lone row that was one of two: it has a group, or it is on a bar and neither the card nor a
  * stated limb gives the set to one unit.
  */
-export function isHalfOfAPair(set: StoredSet, { coupling, oneUnit }: LiftCards): boolean {
+export function isHalfOfAPair(set: SetHead, { coupling, oneUnit }: LiftCards): boolean {
   if (set.bilateralGroupId !== undefined || set.coupling === 'rigid') return true;
   return !oneUnit && set.limb === undefined && readsAsBarRow(set, coupling);
 }

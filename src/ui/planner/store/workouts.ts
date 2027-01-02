@@ -3,11 +3,15 @@
 // one workout, and a day's sessions with no plan join it.
 
 import { groupExerciseIds } from '../../../dashboard/read-models/session-summary.js';
+import { totalsOf } from '../../../dashboard/read-models/session-totals.js';
+import { withNeededReps } from '../../../store/bar-efforts.js';
+import { effortKeyOf } from '../../../store/effort-count.js';
 import { isFreeWeightsSession } from '../../../dashboard/read-models/session-free-weights.js';
 import type { StoredSession, SetHead } from '../../../store/types.js';
 import type { PastWorkout, PastWorkoutSummary } from '../types.js';
 import { minutesOf } from './dress.js';
-import { dayOfSession, doneSetsOf, effortsFor, type IsEasy } from './lift-days.js';
+import { dayOfSession, dressSets, effortsFor, type IsEasy } from './lift-days.js';
+import { partOf } from './muscles.js';
 import { liftOf, type Reads } from './reads.js';
 
 export interface DoneWorkout {
@@ -46,20 +50,49 @@ async function rowsByLift(
   return [...ids].map((id) => [id, rows.filter((set) => ownerOf(set, sessions) === id)]);
 }
 
-/** Working sets done in one workout. */
-export async function countSets(reads: Reads, sessions: readonly StoredSession[]): Promise<number> {
-  const lifts = await rowsByLift(reads, sessions);
-  const efforts = await Promise.all(lifts.map(([id, rows]) => effortsFor(reads, id, rows)));
-  return efforts.flat().length;
+interface WorkedLift {
+  readonly id: string;
+  readonly rows: readonly SetHead[];
+  readonly efforts: readonly SetHead[];
 }
 
-const timesOf = (
+/** The lifts with a working set. */
+async function workedLifts(
+  reads: Reads,
+  sessions: readonly StoredSession[],
+): Promise<WorkedLift[]> {
+  const lifts = await Promise.all(
+    (await rowsByLift(reads, sessions)).map(async ([id, rows]) => ({
+      ...{ id, rows },
+      efforts: await effortsFor(reads, id, rows),
+    })),
+  );
+  return lifts.filter(({ efforts }) => efforts.length > 0);
+}
+
+const setsIn = (lifts: readonly WorkedLift[]): number =>
+  lifts.reduce((sum, { efforts }) => sum + efforts.length, 0);
+
+/** Working sets done in one workout. */
+export const countSets = async (
+  reads: Reads,
+  sessions: readonly StoredSession[],
+): Promise<number> => setsIn(await workedLifts(reads, sessions));
+
+const summarise = (
+  reads: Reads,
   { on, name, sessions }: DoneWorkout,
   isEasy: IsEasy,
-): Omit<PastWorkoutSummary, 'sets'> => ({
+  lifts: readonly WorkedLift[],
+): PastWorkoutSummary => ({
   sessionId: sessions[0]!.id,
   on,
   name,
+  part: partOf(
+    reads,
+    lifts.map(({ id }) => id),
+  ),
+  sets: setsIn(lifts),
   minutes: minutesOf(sessions.filter((session) => !isFreeWeightsSession(session))),
   isEasy: sessions.some(({ id }) => isEasy(id, on)),
 });
@@ -69,7 +102,7 @@ export async function summaryOf(
   workout: DoneWorkout,
   isEasy: IsEasy,
 ): Promise<PastWorkoutSummary> {
-  return { ...timesOf(workout, isEasy), sets: await countSets(reads, workout.sessions) };
+  return summarise(reads, workout, isEasy, await workedLifts(reads, workout.sessions));
 }
 
 export async function pastWorkout(
@@ -77,15 +110,34 @@ export async function pastWorkout(
   workout: DoneWorkout,
   isEasy: IsEasy,
 ): Promise<PastWorkout> {
+  const worked = await workedLifts(reads, workout.sessions);
   const lifts = await Promise.all(
-    (await rowsByLift(reads, workout.sessions)).map(async ([id, rows]) => ({
+    worked.map(async ({ id, efforts }) => ({
       lift: liftOf(reads, id),
-      sets: await doneSetsOf(reads, id, rows),
+      sets: await dressSets(reads, id, efforts),
     })),
   );
-  const done = lifts.filter(({ sets }) => sets.length > 0);
-  const sets = done.reduce((sum, one) => sum + one.sets.length, 0);
-  return { ...timesOf(workout, isEasy), sets, lifts: done };
+  const volumes = await Promise.all(worked.map((lift) => volumeOf(reads, lift)));
+  const reps = lifts.flatMap(({ sets }) => sets).reduce((sum, set) => sum + set.reps, 0);
+  return {
+    ...summarise(reads, workout, isEasy, worked),
+    reps,
+    liftedLbs: volumes.includes(null) ? null : volumes.reduce((sum: number, n) => sum + n!, 0),
+    lifts,
+  };
+}
+
+/** The summary page's volume, of the working sets. Null when a set's load is not known. */
+async function volumeOf(reads: Reads, { id, rows, efforts }: WorkedLift): Promise<number | null> {
+  const worked = new Set(efforts.map(effortKeyOf));
+  const coupling = await reads.coupling(id);
+  const needed = await withNeededReps(reads.store, rows, coupling);
+  const { volumeLbs, unloadedSetCount, oneUnitMissingCount } = totalsOf(
+    needed.filter((row) => worked.has(effortKeyOf(row))),
+    needed,
+    { coupling, oneUnit: (await reads.units(id)) === 'one_unit' },
+  );
+  return unloadedSetCount + oneUnitMissingCount > 0 ? null : volumeLbs;
 }
 
 const liftIds = (sets: readonly SetHead[], own: string | undefined): string[] =>

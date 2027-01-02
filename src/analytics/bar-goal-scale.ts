@@ -19,9 +19,10 @@ import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 import { couplingAtClose } from '../exercises/bar-lift.js';
 import {
   asBarEfforts,
+  getSetHeadsForExercise,
   readsAsBarRow,
   statedCardCoupling,
-  type BarEffortStore,
+  type SetHeadStore,
 } from '../store/bar-efforts.js';
 import { countedReps } from '../store/rep-count.js';
 import { setPurposeOf } from '../store/set-purpose.js';
@@ -29,7 +30,7 @@ import {
   LOCAL_USER_ID,
   type SessionStore,
   type StoredGoalTarget,
-  type StoredSet,
+  type SetHead,
   type UnitCoupling,
 } from '../store/types.js';
 
@@ -56,20 +57,20 @@ const LIFT_METRICS: readonly StoredGoalTarget['metric'][] = [
  * reader that compares a target with the lift's history asks (VW-1106).
  */
 export async function goalTargetScaleFor(
-  store: BarEffortStore,
+  store: SetHeadStore,
   target: ScaledTarget,
 ): Promise<GoalTargetScale> {
   const exerciseId = target.exerciseId;
   if (exerciseId === undefined || !LIFT_METRICS.includes(target.metric)) return 'as_read';
   const key = { userId: LOCAL_USER_ID, exerciseId };
-  const rows = await store.getSetsForExercise(key);
+  const rows = await getSetHeadsForExercise(store, key);
   return goalTargetScale(target, rows, await statedCardCoupling(store, key));
 }
 
 /** The scale `target` was set at, from the lift's own rows. Pure. */
 export function goalTargetScale(
   target: ScaledTarget,
-  rows: readonly StoredSet[],
+  rows: readonly SetHead[],
   card: UnitCoupling | undefined,
 ): GoalTargetScale {
   const working = rows.filter((row) => setPurposeOf(row) === 'working');
@@ -93,7 +94,7 @@ interface StartReadings {
 /** The target's start read both ways, or why it cannot be. */
 function startReadings(
   target: ScaledTarget,
-  working: readonly StoredSet[],
+  working: readonly SetHead[],
   card: UnitCoupling | undefined,
 ): StartReadings | 'not_a_bar_start' | undefined {
   if (target.metric === 'e1rm_trend') return weekE1rmReadings(target, working, card);
@@ -111,7 +112,7 @@ function startReadings(
 /** The best e1RM in the target's start week, from the unit rows and from the efforts. */
 function weekE1rmReadings(
   target: ScaledTarget,
-  working: readonly StoredSet[],
+  working: readonly SetHead[],
   card: UnitCoupling | undefined,
 ): StartReadings | 'not_a_bar_start' | undefined {
   const from = Date.parse(target.startMeasuredAt);
@@ -127,16 +128,16 @@ function weekE1rmReadings(
 }
 
 function effortHolding(
-  row: StoredSet,
-  working: readonly StoredSet[],
+  row: SetHead,
+  working: readonly SetHead[],
   card: UnitCoupling | undefined,
-): StoredSet | undefined {
+): SetHead | undefined {
   if (row.bilateralGroupId === undefined) return undefined;
   const group = working.filter((other) => other.bilateralGroupId === row.bilateralGroupId);
   return asBarEfforts(group, card).sets[0];
 }
 
-function bestE1rm(sets: readonly StoredSet[]): number | undefined {
+function bestE1rm(sets: readonly SetHead[]): number | undefined {
   const values = sets.flatMap((set) => {
     const reps = countedReps(set);
     if (set.weightLbs === undefined || !Number.isFinite(set.weightLbs) || reps <= 0) return [];

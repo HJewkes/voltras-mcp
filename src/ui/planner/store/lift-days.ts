@@ -5,14 +5,14 @@ import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { evaluateE1RMPr } from '../../../analytics/e1rm-pr.js';
 import { localDate } from '../../../analytics/training-days.js';
-import { asBarEfforts, readsAsBarRow } from '../../../store/bar-efforts.js';
+import { asBarEfforts, readsAsBarRow, withNeededReps } from '../../../store/bar-efforts.js';
 import { effortKeyOf } from '../../../store/effort-count.js';
 import { rowOrLoggedReps } from '../../../store/rep-count.js';
 import type { StoredSession, SetHead } from '../../../store/types.js';
 import { selectReportedWorkingSets } from '../../../store/working-sets.js';
 import type { DoneSet, LiftDay } from '../types.js';
 import { doneLoad } from './loads.js';
-import { withNeededReps, type Reads } from './reads.js';
+import type { Reads } from './reads.js';
 
 /** Whether a session belongs to an easy week. */
 export type IsEasy = (sessionId: string, on: string) => boolean;
@@ -55,18 +55,16 @@ export async function effortsFor(
   rows: readonly SetHead[],
 ): Promise<SetHead[]> {
   const coupling = await reads.coupling(exerciseId);
-  return effortsOf(await withNeededReps(reads, rows, coupling), coupling);
+  return effortsOf(await withNeededReps(reads.store, rows, coupling), coupling);
 }
 
-/** One lift's working sets, in the order done. */
-export async function doneSetsOf(
+/** Working sets as the screens show them, with the reps the lifter said were left. */
+export async function dressSets(
   reads: Reads,
   exerciseId: string,
-  rows: readonly SetHead[],
+  efforts: readonly SetHead[],
 ): Promise<DoneSet[]> {
-  const efforts = await effortsFor(reads, exerciseId, rows);
-  const left = await repsLeftOf(reads, efforts);
-  return efforts.map(setOf(reads, exerciseId, left));
+  return efforts.map(setOf(reads, exerciseId, await repsLeftOf(reads, efforts)));
 }
 
 type RepsLeft = (set: SetHead) => number | null;
@@ -126,7 +124,10 @@ export async function judgeLift(
       efforts.set(on, done);
       const sets = done.map(setOf(reads, exerciseId, NOT_ASKED));
       const easy = rows.some(({ sessionId }) => isEasy(sessionId, on));
-      return [{ on, sets, top: topSet(sets), isEasy: easy, isRecord: false }];
+      const top = topSet(sets);
+      const { sessionId } = done[0]!;
+      const day = { on, sessionId, sets, top, bestSingle: estimateOf(top) };
+      return [{ ...day, isEasy: easy, isRecord: false }];
     });
   const restartedOn = await restarts(reads, exerciseId);
   const dress = async (days: readonly LiftDay[]): Promise<LiftDay[]> => {
@@ -176,6 +177,11 @@ async function restarts({ liftStore }: Reads, exerciseId: string): Promise<strin
 /** The most one rep could lift, worked out from a set. */
 export const bestSingle = ({ load, reps }: DoneSet): number | null =>
   load === null ? null : estimateE1RMFromReps(load.lbs, reps).e1RM;
+
+function estimateOf(top: DoneSet | null): LiftDay['bestSingle'] {
+  const single = top === null ? null : bestSingle(top);
+  return top?.load == null || single === null ? null : { ...top.load, lbs: Math.round(single) };
+}
 
 /** An easy day is never a record, and a bar's total never beats one unit's setting. */
 function withRecords(days: readonly LiftDay[], restartedOn: readonly string[]): LiftDay[] {

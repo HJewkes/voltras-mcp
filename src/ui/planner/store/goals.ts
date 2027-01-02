@@ -9,6 +9,8 @@ import {
   LOCAL_USER_ID,
   type ExerciseSetsFilter,
   type SessionStore,
+  type SetHead,
+  type SetHeadsFilter,
   type StoredGoalTarget,
   type StoredSet,
 } from '../../../store/types.js';
@@ -16,7 +18,7 @@ import type { DoneSet, LiftDay, LiftGoal, ReadAs } from '../types.js';
 import { heavier, readLiftDays, type IsEasy } from './lift-days.js';
 import { EACH_UNIT } from './loads.js';
 import type { DatedBlock } from './plan.js';
-import { liftOf, type Reads } from './reads.js';
+import { liftOf, once, type Reads } from './reads.js';
 
 /** Goals in force that name a load and reps. One whose load nobody can read is left out. */
 export async function readGoals(
@@ -24,10 +26,11 @@ export async function readGoals(
   blocks: readonly DatedBlock[],
   isEasy: IsEasy,
 ): Promise<LiftGoal[]> {
-  const store = withOneReadPerLift(reads.store);
+  const store = forGoalRules(reads);
+  const now = new Date(reads.nowIso);
   const found: LiftGoal[] = [];
   for (const priority of await store.listPriorities(LOCAL_USER_ID)) {
-    for (const view of await fetchGoalProgressViews(store, priority, new Date(reads.nowIso))) {
+    for (const view of await fetchGoalProgressViews(store, priority, now, { withFatigue: false })) {
       const goal = await goalOf({ ...reads, store }, view, blocks, isEasy);
       if (goal !== null) found.push(goal);
     }
@@ -58,6 +61,7 @@ async function goalOf(
     target: { load: { lbs: aim.lbs, ...reading }, reps: aim.reps },
     best: bestTowards(days, reading),
     verdict: verdictOf(view),
+    pace: verdictOf(view) === 'open' ? paceOf(view) : null,
     days,
   };
 }
@@ -98,19 +102,37 @@ function verdictOf({ mesoMilestone, weekOutcomes }: GoalProgressView): LiftGoal[
   return weekOutcomes.every(({ outcome }) => outcome === 'none') ? 'too_little_data' : 'missed';
 }
 
-/** The goal rules ask for one lift's whole history several times over, and with its reps. */
-function withOneReadPerLift(store: SessionStore): SessionStore {
-  const asked = new Map<string, Promise<StoredSet[]>>();
+/** The goal page has more words than two. One still finding its level is not judged. */
+function paceOf({ status }: GoalProgressView): LiftGoal['pace'] {
+  if (status === 'on_track' || status === 'ahead') return 'on_track';
+  return status === 'behind' || status === 'stalled' ? 'behind' : null;
+}
+
+/** The trend behind a goal goes back twelve weeks, and a day more covers the time it was asked. */
+const TREND_MS = (12 * 7 + 1) * 86_400_000;
+
+/** The goal rules ask for the same sets several times over: one page reads them once. */
+function forGoalRules(reads: Reads): SessionStore {
+  const { store } = reads;
+  const since = new Date(Date.parse(reads.nowIso) - TREND_MS).toISOString();
+  const recent = once((exerciseId) =>
+    store.getSetsForExercise({ userId: LOCAL_USER_ID, exerciseId, from: since }),
+  );
   const getSetsForExercise = async (filter: ExerciseSetsFilter): Promise<StoredSet[]> => {
-    const { userId, exerciseId, from = '', to = '\uffff', ...narrower } = filter;
-    if (Object.values(narrower).some((value) => value !== undefined)) {
+    const { userId: _userId, exerciseId, from = '', to = '9999', ...narrower } = filter;
+    if (from < since || Object.values(narrower).some((value) => value !== undefined)) {
       return store.getSetsForExercise(filter);
     }
-    const all = asked.get(exerciseId) ?? store.getSetsForExercise({ userId, exerciseId });
-    asked.set(exerciseId, all);
-    return (await all).filter(({ startedAt }) => from <= startedAt && startedAt <= to);
+    const sets = await recent(exerciseId);
+    return sets.filter(({ startedAt }) => from <= startedAt && startedAt <= to);
+  };
+  const listSetHeads = (filter: SetHeadsFilter): Promise<SetHead[]> => {
+    const { exerciseId, ...narrower } = filter;
+    const isWholeLift = exerciseId !== undefined && Object.keys(narrower).length === 0;
+    return isWholeLift ? reads.liftSets(exerciseId) : store.listSetHeads(filter);
   };
   return Object.create(store, {
     getSetsForExercise: { value: getSetsForExercise },
+    listSetHeads: { value: listSetHeads },
   }) as SessionStore;
 }

@@ -208,10 +208,15 @@ export interface IsEasyAndLinks {
   readonly links: ReadonlyMap<string, { readonly dayId: string; readonly name: string }>;
 }
 
+/** For a page that does not ask which workout a session was for. */
+export const readEasy = async (reads: Reads, blocks: readonly DatedBlock[]): Promise<IsEasy> =>
+  (await readLinks(reads, blocks, ({ isDeload }) => isDeload)).isEasy;
+
 /** Archived programs too: what was done for them was done. */
 export async function readLinks(
   reads: Reads,
   blocks: readonly DatedBlock[],
+  isWanted: (week: StoredTrainingWeek) => boolean = () => true,
 ): Promise<IsEasyAndLinks> {
   const { store } = reads;
   const easyWeeks = blocks.flatMap(({ calendar }) => calendar.weeks.filter((w) => w.isDeload));
@@ -219,7 +224,7 @@ export async function readLinks(
   const easy = new Set<string>();
   for (const program of await store.listTrainingPrograms({ includeArchived: true })) {
     for (const block of await store.getTrainingBlocksForProgram(program.id)) {
-      for (const week of await store.getTrainingWeeksForBlock(block.id)) {
+      for (const week of (await store.getTrainingWeeksForBlock(block.id)).filter(isWanted)) {
         for (const { id, name } of await store.getWorkoutTemplatesForWeek(week.id)) {
           for (const { sessionId } of await store.getAssignmentsForTemplate(id)) {
             links.set(sessionId, { dayId: id, name });
