@@ -11,7 +11,7 @@ import { readStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
-import { refuseBarOnOneUnit } from './bar-on-one-unit.js';
+import { barRefusal, needsMissingUnit } from './bar-on-one-unit.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal, succeeded, type WorkoutDeps } from './workout-sessions.js';
 
@@ -28,7 +28,7 @@ export interface NextExerciseResult {
   units: { slot: string; exerciseId: string | null; exerciseName: string | null }[];
 }
 
-interface Move {
+export interface Move {
   workoutId: string;
   from: string;
   to: NextExercise;
@@ -87,16 +87,17 @@ async function planTap(plan: Promise<Move>, shownId: string): Promise<Move> {
 
 async function planMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
   const move = await chooseMove(state, half);
-  await refuseBarOnOneUnit(state, move.to.id);
+  if (await needsMissingUnit(state, move.to.id)) throw barRefusal(move.to);
   return move;
 }
 
-async function chooseMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
+/** The move, before it is known whether the units that are left can do the lift. */
+export async function chooseMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
   const slots = ownerSessions(state);
   const isApart = new Set(slots.map(exerciseIdOf)).size > 1;
   if (isApart && half !== undefined && isUnfinished(half, slots)) return { ...half, slots };
   const { workoutId, from, rows } = await readPlace(state, slots);
-  return { workoutId, from, to: nextLift(state, rows, from), slots };
+  return { workoutId, from, to: nextLift(state, notSkipped(rows, slots), from), slots };
 }
 
 /** Where the open workout is in the plan: what a move and the rest screen both start from. */
@@ -156,6 +157,16 @@ export async function sharedWorkouts(
     throw new Refusal('units_differ', 'The units are on different workouts. Ask the coach.');
   }
   return shared;
+}
+
+/** The lift in hand always stays, because it marks the place in the plan. */
+export function notSkipped<T extends { exerciseId: string }>(
+  rows: readonly T[],
+  slots: readonly SlotState[],
+): T[] {
+  const skipped = new Set(slots.flatMap(({ live }) => live.session?.skippedExerciseIds ?? []));
+  const inHand = new Set(slots.map(exerciseIdOf));
+  return rows.filter(({ exerciseId: id }) => !skipped.has(id) || inHand.has(id));
 }
 
 /**

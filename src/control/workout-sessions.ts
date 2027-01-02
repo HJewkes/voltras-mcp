@@ -33,6 +33,8 @@ export class Refusal extends UserFacingError {
   constructor(
     readonly code: string,
     message: string,
+    /** What a screen can act on. Plain data, and never a load. */
+    readonly result?: object,
   ) {
     super(message);
     this.name = 'Refusal';
@@ -49,7 +51,8 @@ export async function checkThen<P>(
     plan = await check;
   } catch (err) {
     const { code, message } = mapSdkError(err);
-    return { outcome: 'refused', error: code, message };
+    const result = err instanceof Refusal ? err.result : undefined;
+    return { outcome: 'refused', error: code, message, ...(result && { result }) };
   }
   return act(plan);
 }

@@ -48,8 +48,8 @@
     {
       "name": "only the first unit is moved, and only it is reported",
       "file": "src/control/next-exercise.ts",
-      "find": "return { workoutId, from, to: nextLift(state, rows, from), slots };",
-      "replace": "return { workoutId, from, to: nextLift(state, rows, from), slots: slots.slice(0, 1) };",
+      "find": "return { workoutId, from, to: nextLift(state, notSkipped(rows, slots), from), slots };",
+      "replace": "return { workoutId, from, to: nextLift(state, notSkipped(rows, slots), from), slots: slots.slice(0, 1) };",
       "kills": [
         "next exercise moves both units to the lift the snapshot shows, and says the load was not changed",
         "next exercise moves one lift when tapped twice, one after the other"
