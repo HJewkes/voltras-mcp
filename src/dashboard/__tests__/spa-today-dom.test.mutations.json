@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "an unknown change reads as none",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "if (changeLbs === undefined) return null;",
       "replace": "if (changeLbs === undefined) return LINES.same.text;",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "a lighter plan reads as heavier",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "changeLbs > 0 ? LINES.up : LINES.down",
       "replace": "changeLbs !== 0 ? LINES.up : LINES.down",
       "kills": [
@@ -21,7 +21,7 @@
     },
     {
       "name": "the change stays in pounds with kg selected",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "if (unit === 'lbs') return",
       "replace": "if (unit !== undefined) return",
       "kills": [
@@ -30,7 +30,7 @@
     },
     {
       "name": "a kg change does not add up with the loads shown",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "Math.abs(formatMass(plannedLbs, unit).value - formatMass(lastLbs, unit).value)",
       "replace": "Math.abs(formatMass(changeLbs, unit).value)",
       "kills": [
@@ -39,7 +39,7 @@
     },
     {
       "name": "the change has no unit",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "`${Math.abs(changeLbs)} lb`",
       "replace": "`${Math.abs(changeLbs)}`",
       "kills": [
@@ -48,7 +48,7 @@
     },
     {
       "name": "a small kg change reads as none",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "kg === 0 ? 'less than 1 kg' : `${kg} kg`",
       "replace": "`${kg} kg`",
       "kills": [
@@ -57,7 +57,7 @@
     },
     {
       "name": "a phone's change is in kg beside a load in pounds",
-      "file": "src/dashboard/spa/control/TodaysList.tsx",
+      "file": "src/ui/control/TodaysList.tsx",
       "find": "loadNote(exercise, 'lbs')",
       "replace": "loadNote(exercise, 'kg')",
       "kills": [
@@ -66,7 +66,7 @@
     },
     {
       "name": "lifts with nothing to compare are dropped",
-      "file": "src/dashboard/spa/start/blocks.tsx",
+      "file": "src/ui/control/start/blocks.tsx",
       "find": "{unknown.length > 0 && (",
       "replace": "{unknown.length < 0 && (",
       "kills": [
@@ -75,7 +75,7 @@
     },
     {
       "name": "the clock starts without an estimate",
-      "file": "src/dashboard/spa/start/start-model.ts",
+      "file": "src/ui/control/start/start-model.ts",
       "find": "if (plannedMinutes === null) return",
       "replace": "if (plannedMinutes !== null) return",
       "kills": [
@@ -100,7 +100,7 @@
     },
     {
       "name": "a missing total reads as zero",
-      "file": "src/dashboard/spa/start/blocks.tsx",
+      "file": "src/ui/control/start/blocks.tsx",
       "find": "{last.volumeLbs !== null && (",
       "replace": "{last.sets > 0 && (",
       "kills": [
@@ -109,7 +109,7 @@
     },
     {
       "name": "the total does not say what it leaves out",
-      "file": "src/dashboard/spa/start/blocks.tsx",
+      "file": "src/ui/control/start/blocks.tsx",
       "find": "{last.leftOutSets > 0 && (",
       "replace": "{last.leftOutSets < 0 && (",
       "kills": [
@@ -118,28 +118,28 @@
     },
     {
       "name": "a face with nothing on it is drawn",
-      "file": "src/dashboard/spa/start/blocks.tsx",
+      "file": "src/ui/control/start/blocks.tsx",
       "find": "ON_THE_BACK.has(muscle) !== (view === 'back')",
       "replace": "muscle === ''",
       "kills": ["the main area before a workout draws only the face that has a muscle of today"]
     },
     {
       "name": "Start opens a workout the page does not show",
-      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "file": "src/ui/control/WorkoutButtons.tsx",
       "find": "if (offer?.id === workoutId) return",
       "replace": "if (offer != null) return",
       "kills": ["the Start button is not there for a workout the page is not showing"]
     },
     {
       "name": "no word for a missing unit",
-      "file": "src/dashboard/spa/control/Connect.tsx",
+      "file": "src/ui/control/Connect.tsx",
       "find": "if (!hasUnit) return <ConnectAlone {...{ view, isPhone }} />;",
       "replace": "if (!hasUnit) return null;",
       "kills": ["the Start button is not there with no unit connected, and the plan still is"]
     },
     {
       "name": "a phone has no list",
-      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "file": "src/ui/control/start/StartScreen.tsx",
       "find": "{isPhone && <TodaysList",
       "replace": "{!isPhone && <TodaysList",
       "kills": [
@@ -148,7 +148,7 @@
     },
     {
       "name": "the plan's date is left out",
-      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "file": "src/ui/control/start/StartScreen.tsx",
       "find": "{oldPlan !== null && ",
       "replace": "{oldPlan === '' && ",
       "kills": ["the main area before a workout gives an old plan its date"]
@@ -196,7 +196,7 @@
     },
     {
       "name": "the plan is dropped at Start",
-      "file": "src/dashboard/spa/control/use-todays-workout.ts",
+      "file": "src/ui/control/use-todays-workout.ts",
       "find": "snapshot.session === null || (snapshot.sets.completed ?? []).length === 0",
       "replace": "snapshot.session === null",
       "kills": [
@@ -206,7 +206,7 @@
     },
     {
       "name": "a lift planned twice has two charts",
-      "file": "src/dashboard/spa/start/history-blocks.tsx",
+      "file": "src/ui/control/start/history-blocks.tsx",
       "find": "const lifts = [...new Map(exercises.map((lift) => [lift.exerciseId, lift])).values()];",
       "replace": "const lifts = exercises.map((lift) => ({ ...lift, exerciseId: String(lift.order) }));",
       "kills": [
@@ -215,7 +215,7 @@
     },
     {
       "name": "no line for a lift with no history",
-      "file": "src/dashboard/spa/start/history-blocks.tsx",
+      "file": "src/ui/control/start/history-blocks.tsx",
       "find": "{weeks.length === 0 ? LINES.noTrend.text : short}",
       "replace": "{short}",
       "kills": ["the lifts' charts says so in one line for a lift with no history"]

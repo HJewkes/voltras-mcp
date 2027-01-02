@@ -10,10 +10,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { ConnectResult, SideReport, SideResult } from '../../control/connect-units.js';
 import type { Snapshot } from '../spa/adapter.js';
-import type * as Taps from '../spa/control/connect-taps.js';
-import type * as Lock from '../spa/control/control-lock.js';
-import type * as Release from '../spa/control/release-load.js';
-import type * as WorkoutTaps from '../spa/control/workout-taps.js';
+import type * as Taps from '../../ui/control/connect-taps.js';
+import type * as Lock from '../../ui/control/control-lock.js';
+import type * as Release from '../../ui/control/release-load.js';
+import type * as WorkoutTaps from '../../ui/control/workout-taps.js';
 import type * as Store from '../spa/store.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -141,10 +141,10 @@ beforeAll(async () => {
   document.body.innerHTML = '<div id="root"></div>';
   served = withUnits([]);
   ({ dashboardStore: store } = await import('../spa/store.js'));
-  taps = await import('../spa/control/connect-taps.js');
-  lock = await import('../spa/control/control-lock.js');
-  release = await import('../spa/control/release-load.js');
-  workoutTaps = await import('../spa/control/workout-taps.js');
+  taps = await import('../../ui/control/connect-taps.js');
+  lock = await import('../../ui/control/control-lock.js');
+  release = await import('../../ui/control/release-load.js');
+  workoutTaps = await import('../../ui/control/workout-taps.js');
   // The app's own 2 s poll goes on a clock that never moves.
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   await act(async () => void (await import('../spa/main.js')));

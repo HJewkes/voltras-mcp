@@ -35,16 +35,20 @@ import { BarLoadCaption, BarUnitsChip } from './BarUnits';
 import { AlertCue } from './LiveControlsRow';
 import { exertionMessage } from './live-copy';
 import { type BarLoad, type BarView } from '../bar-lane';
-import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
+import {
+  StartWorkoutCard,
+  WorkoutListButtons,
+  WorkoutNoticeCard,
+} from '../../../ui/control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
-import { useTodaysWorkout } from '../control/use-todays-workout';
-import { ReadyScreen } from '../start/ReadyScreen';
-import { StartScreen } from '../start/StartScreen';
-import { withTodaysPlan } from '../start/start-model';
-import { StageLoadCard } from '../control/LoadCard';
-import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
-import { readLoadView } from '../control/load-view';
+import { useTodaysWorkout } from '../../../ui/control/use-todays-workout';
+import { ReadyScreen } from '../../../ui/control/start/ReadyScreen';
+import { StartScreen } from '../../../ui/control/start/StartScreen';
+import { withTodaysPlan } from '../../../ui/control/start/start-model';
+import { StageLoadCard } from '../../../ui/control/LoadCard';
+import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../../../ui/control/use-load-card';
+import { readLoadView } from '../../../ui/control/load-view';
 import { useIsPhoneViewport } from '../use-viewport';
 import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
 import { PhoneSessionStrip, stripCount } from './PhoneSessionStrip';

@@ -14,7 +14,7 @@ import {
 import { DeviceRow, SessionStatePill, type SessionState } from '@titan-design/react-ui/workout';
 
 import { buildTopBarDevices } from '../adapter';
-import { loadStore } from '../control/load-taps';
+import { loadStore } from '../../../ui/control/load-taps';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 import { unitReadings, type UnitLink, type UnitReading } from './unit-status';

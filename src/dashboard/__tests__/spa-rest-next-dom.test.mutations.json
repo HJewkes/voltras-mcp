@@ -82,7 +82,7 @@
     },
     {
       "name": "the button ignores the control level",
-      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "file": "src/ui/control/WorkoutButtons.tsx",
       "find": "  return allowsWorkout(snapshot);",
       "replace": "  return true;",
       "kills": [
@@ -91,7 +91,7 @@
     },
     {
       "name": "the phone button has no lock",
-      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "file": "src/ui/control/WorkoutButtons.tsx",
       "find": "<Guarded size={{ ...LIST, buttonText: 22 }} hint={LINES.unlockForNext.text}>\n      <NextButton size={LIST} />\n    </Guarded>",
       "replace": "<NextButton size={LIST} />",
       "kills": [
@@ -100,7 +100,7 @@
     },
     {
       "name": "the phone button asks nothing",
-      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "file": "src/ui/control/WorkoutButtons.tsx",
       "find": "  if (isAsked) return <Question size={LIST} />;\n",
       "replace": "  if (isAsked) return <View />;\n",
       "kills": [

@@ -13,6 +13,7 @@
     ".sim-build",
     "**/*.test.ts",
     "**/*.spec.ts",
-    "src/dashboard/spa"
+    "src/dashboard/spa",
+    "src/ui"
   ]
 }

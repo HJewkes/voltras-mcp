@@ -31,7 +31,7 @@ import {
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
 import { allowsWorkout, hasOpenSet } from '../adapter';
-import { needsHold } from '../control/use-hold';
+import { needsHold } from '../../../ui/control/use-hold';
 import { useScreenWakeLock } from '../use-screen-wake-lock';
 
 /**

@@ -8,8 +8,8 @@ import {
 } from '@titan-design/react-ui';
 
 import { allowsRelease, hasOpenSet } from '../adapter';
-import { ReleaseLoad } from '../control/ReleaseLoad';
-import { hasNoUnitToRelease, isReleaseShown, releaseStore } from '../control/release-load';
+import { ReleaseLoad } from '../../../ui/control/ReleaseLoad';
+import { hasNoUnitToRelease, isReleaseShown, releaseStore } from '../../../ui/control/release-load';
 import { dashboardStore } from '../store';
 
 const WALL_MIN_WIDTH = 1600;

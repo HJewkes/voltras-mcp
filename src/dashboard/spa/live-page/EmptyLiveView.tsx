@@ -20,7 +20,7 @@ import { type DashboardModel } from './model';
 import { formatMass } from './mass';
 import { BarLoadCaption } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
-import { isWorkoutBusy, workoutStore } from '../control/workout-taps';
+import { isWorkoutBusy, workoutStore } from '../../../ui/control/workout-taps';
 import { LATEST_SESSION, routeHash } from '../routing';
 import {
   IDLE_BAR_LOAD_HEIGHT,

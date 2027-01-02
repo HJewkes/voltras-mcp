@@ -37,7 +37,7 @@ import { EffortBox } from './EffortBox';
 import { lastSetDoneLine } from './live-copy';
 import type { LiveFatigueModel } from './fatigue-model';
 import { PhoneLastSet } from './PhoneFatigue';
-import { useHasLoadCard } from '../control/use-load-card';
+import { useHasLoadCard } from '../../../ui/control/use-load-card';
 import { RestCountdown } from './RestCountdown';
 import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';

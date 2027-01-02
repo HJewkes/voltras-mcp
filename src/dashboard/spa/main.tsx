@@ -58,7 +58,7 @@ import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
 import { DevicesPage } from './devices/DevicesPage';
-import { resumeLoad } from './control/load-taps';
+import { resumeLoad } from '../../ui/control/load-taps';
 import type { PrescriptionView } from './adapter';
 
 // Reconciliation backstop (VMCP-03.04): structural changes now arrive instantly via

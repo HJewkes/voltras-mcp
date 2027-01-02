@@ -6,10 +6,10 @@ import { RestTimer } from '@titan-design/react-ui/workout';
 
 import { LOAD_LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
 import type { Snapshot } from '../adapter';
-import { LoadCard } from '../control/LoadCard';
-import { useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
+import { LoadCard } from '../../../ui/control/LoadCard';
+import { useHasLoadCard, useLoadDoubt } from '../../../ui/control/use-load-card';
 import { dashboardStore } from '../store';
-import { hasNextExercise, NextExerciseControl } from '../control/WorkoutButtons';
+import { hasNextExercise, NextExerciseControl } from '../../../ui/control/WorkoutButtons';
 import { PlannedLockup } from '../PlannedLockup';
 import { useIsPhoneViewport } from '../use-viewport';
 import { BigButton } from './BigButton';

@@ -10,9 +10,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { TodaysExercise, TodaysWorkout } from '../read-models/todays-workout.js';
 import type { Snapshot } from '../spa/adapter.js';
-import type * as Lock from '../spa/control/control-lock.js';
-import type * as Taps from '../spa/control/load-taps.js';
-import type * as WorkoutTaps from '../spa/control/workout-taps.js';
+import type * as Lock from '../../ui/control/control-lock.js';
+import type * as Taps from '../../ui/control/load-taps.js';
+import type * as WorkoutTaps from '../../ui/control/workout-taps.js';
 import type * as Store from '../spa/store.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,9 +111,9 @@ beforeAll(async () => {
   today = null;
   served = idle('day-0');
   ({ dashboardStore: store } = await import('../spa/store.js'));
-  taps = await import('../spa/control/load-taps.js');
-  lock = await import('../spa/control/control-lock.js');
-  workoutTaps = await import('../spa/control/workout-taps.js');
+  taps = await import('../../ui/control/load-taps.js');
+  lock = await import('../../ui/control/control-lock.js');
+  workoutTaps = await import('../../ui/control/workout-taps.js');
   // The app's own 2 s poll goes on a clock that never moves.
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   await act(async () => void (await import('../spa/main.js')));

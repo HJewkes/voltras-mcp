@@ -6,8 +6,14 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Snapshot } from '../spa/adapter.js';
-import { NO_OFFER, OFFER, rest, SHARED, unit } from '../spa/control/__tests__/load-card-fixture.js';
-import { doubtForLift, type LoadDoubt } from '../spa/control/load-doubt.js';
+import {
+  NO_OFFER,
+  OFFER,
+  rest,
+  SHARED,
+  unit,
+} from '../../ui/control/__tests__/load-card-fixture.js';
+import { doubtForLift, type LoadDoubt } from '../../ui/control/load-doubt.js';
 
 const onSlots = (...slots: string[]): LoadDoubt => ({
   ...SHARED,

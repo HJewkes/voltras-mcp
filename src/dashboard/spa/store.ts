@@ -134,7 +134,8 @@ interface DisplayUnitSlice {
 }
 
 function readStoredDisplayUnit(): MassUnit {
-  if (typeof window === 'undefined') return 'lbs';
+  // A phone has a `window` with no `localStorage`.
+  if (typeof window === 'undefined' || window.localStorage === undefined) return 'lbs';
   return window.localStorage.getItem(DISPLAY_UNIT_KEY) === 'kg' ? 'kg' : 'lbs';
 }
 
@@ -351,7 +352,7 @@ export const dashboardStore = createStore<DashboardState>((set) => ({
 
   setDisplayUnit: (unit) =>
     set(() => {
-      if (typeof window !== 'undefined') window.localStorage.setItem(DISPLAY_UNIT_KEY, unit);
+      if (typeof window !== 'undefined') window.localStorage?.setItem(DISPLAY_UNIT_KEY, unit);
       return { displayUnit: unit };
     }),
 

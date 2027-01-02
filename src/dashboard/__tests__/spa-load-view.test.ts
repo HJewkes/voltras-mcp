@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Snapshot } from '../spa/adapter.js';
-import { readLoadView, retryLoad } from '../spa/control/load-view.js';
+import { readLoadView, retryLoad } from '../../ui/control/load-view.js';
 import {
   FRESHNESS,
   MID_SET,
@@ -15,7 +15,7 @@ import {
   SHARED,
   unit,
   view,
-} from '../spa/control/__tests__/load-card-fixture.js';
+} from '../../ui/control/__tests__/load-card-fixture.js';
 
 describe('what the card shows and may send', () => {
   it('names one unit, its planned load, and a step each way', () => {
