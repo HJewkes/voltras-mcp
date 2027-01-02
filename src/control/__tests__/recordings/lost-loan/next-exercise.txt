@@ -1,12 +1,22 @@
 next exercise
 
 Loan kept
+    store patchSession
+    store patchSession (beside 1 more)
     answer: ok
 
 Lost before the first write
   handover begun, handover given up, units taken:
     nothing more
     answer: failed, move_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store patchSession (beside 1 more)" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
   time limit:
     nothing more
     answer: failed, LOAN_EXPIRED

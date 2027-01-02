@@ -465,6 +465,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
   const remembered = state.rememberedLoads?.() ?? [];
   const { isStopping, mayLeaveLoadOn } = state;
   const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
+  const connecting = state.control?.connecting();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -477,6 +478,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
   const nextExercise = await state.control?.nextExercise();
   const restNext = await state.control?.restNext(nextExercise ?? null);
   const workoutOffer = await state.control?.workoutOffer();
+  const unfinishedWorkout = await state.control?.unfinishedWorkout();
   const offeredLoad = await state.control?.offeredLoad();
   return {
     ...buildSnapshotView({
@@ -484,6 +486,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
       ...guidance,
       control,
       mayBeLoaded,
+      connecting,
       rememberedLoads: remembered,
       isStopping,
       mayLeaveLoadOn,
@@ -491,6 +494,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
       nextExercise,
       restNext,
       workoutOffer,
+      unfinishedWorkout,
       offeredLoad,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),

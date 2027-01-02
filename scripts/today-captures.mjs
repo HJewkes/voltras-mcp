@@ -82,7 +82,7 @@ const START_SCENES = {
       'This workout last time',
     ],
     only: CHANGES,
-    absent: ['No unit is connected.'],
+    absent: ['Turn on your units, then tap Connect.'],
   },
   kg: {
     plan: NORMAL,
@@ -146,15 +146,15 @@ const START_SCENES = {
     plan: [SQUAT, PRESS, FLY],
     units: [],
     remembered: { left: 40, right: 40 },
-    words: [...START, 'May still be loaded: 40 lb each', 'No unit is connected.'],
+    words: [...START, 'May still be loaded: 40 lb each', 'Turn on your units, then tap Connect.'],
     labels: ['Left unit not connected, may be loaded', 'Right unit not connected, may be loaded'],
-    absent: ['Start workout', 'Unlock'],
+    absent: ['Start workout'],
   },
   'no-unit': {
     plan: NORMAL,
     units: [],
-    words: [...START, 'up 5 lb from last time', 'No unit is connected.'],
-    absent: ['Start workout', 'Unlock'],
+    words: [...START, 'up 5 lb from last time', 'Turn on your units, then tap Connect.'],
+    absent: ['Start workout'],
   },
 };
 

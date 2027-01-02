@@ -131,6 +131,8 @@ is fresh, takes a loan of the device, runs the command and completes the row. Th
 load, so results live in memory and are gone after a restart. "Release load" does not use it.
 "Connect" (`control/connect-units.ts`, VW-1280) sets `withoutLoan`: it waits on the lifter for longer
 than a loan lasts, so it runs as a counted device command and every loan is refused meanwhile.
+"Continue" (`control/continue-workout.ts`, VW-1282) sets it too: it sends nothing, and the load from
+before the restart may still be on.
 To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
 its name in `remote/device-writes.ts`. "Start workout", "End workout" and "Next exercise"
 (`control/start-workout.ts`, `control/end-workout.ts`, `control/next-exercise.ts`) are the first

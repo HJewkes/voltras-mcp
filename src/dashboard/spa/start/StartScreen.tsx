@@ -7,8 +7,8 @@ import type { TodaysWorkout } from '../../read-models/todays-workout.js';
 import { TODAY_LINES, WORKOUT_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { HEADING, Line } from '../control/card-parts';
+import { StartOrConnect } from '../control/Connect';
 import { TodaysList } from '../control/TodaysList';
-import { StartControl } from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { useIsWideViewport } from '../use-viewport';
 import { ChangedBlock, LastTimeBlock, MusclesBlock } from './blocks';
@@ -97,7 +97,7 @@ function Column({ isWide, children }: { isWide: boolean; children: ReactNode }):
   return <View style={{ gap: 14, ...(isWide ? { flex: 1, minWidth: 0 } : {}) }}>{children}</View>;
 }
 
-/** Pinned under the scroll, so Start needs no scrolling however much is above it. */
+/** Pinned under the scroll, so Start and Connect need no scrolling however much is above it. */
 function StartBar({
   today,
   isPhone,
@@ -107,10 +107,6 @@ function StartBar({
   isPhone: boolean;
   pad: number;
 }): ReactElement {
-  const hasUnit = useStore(
-    dashboardStore,
-    (s) => s.snapshot?.devices.some(({ device }) => device.connected === true) ?? false,
-  );
   return (
     <View
       testID="start-bar"
@@ -122,8 +118,7 @@ function StartBar({
         borderColor: HAIRLINE,
       }}
     >
-      <StartControl workoutId={today.id} isPhone={isPhone} />
-      {!hasUnit && <Line size={isPhone ? 17 : 20}>{LINES.noUnit.text}</Line>}
+      <StartOrConnect workoutId={today.id} isPhone={isPhone} />
     </View>
   );
 }

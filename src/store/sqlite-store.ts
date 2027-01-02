@@ -4132,11 +4132,13 @@ export class SqliteSessionStore implements SessionStore {
   private writeSessionPatch(s: StoredSession): void {
     this.db
       .prepare(
-        `UPDATE sessions SET lifter = ?, diet_phase = ?,
+        `UPDATE sessions SET exercise_id = ?, exercise_name = ?, lifter = ?, diet_phase = ?,
            pre_session_carbs_level = ?, pre_session_carbs_hours_since_meal = ?
          WHERE id = ?`,
       )
       .run(
+        s.exerciseId ?? null,
+        s.exerciseName ?? null,
         s.lifter ?? null,
         this.stampableDietPhase(s),
         s.preSessionCarbs?.level ?? null,
@@ -7959,6 +7961,13 @@ function patchedSession(s: StoredSession, patch: SessionPatch): StoredSession {
   if (patch.lifter === null) delete next.lifter;
   else if (patch.lifter !== undefined) next.lifter = patch.lifter;
   if (patch.preSessionCarbs !== undefined) next.preSessionCarbs = patch.preSessionCarbs;
+  if (patch.exercise !== undefined) {
+    const { id, name } = patch.exercise;
+    delete next.exerciseId;
+    delete next.exerciseName;
+    if (id !== undefined) next.exerciseId = id;
+    if (name !== undefined) next.exerciseName = name;
+  }
   return next;
 }
 

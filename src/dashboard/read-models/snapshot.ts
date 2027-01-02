@@ -24,11 +24,13 @@ import type { SetEffort } from '@voltras/workout-analytics';
 import type { Freshness } from '../../control/freshness.js';
 import type { NextExercise } from '../../control/next-exercise.js';
 import type { RestNext } from '../../control/rest-next.js';
+import type { UnfinishedWorkout } from '../../control/continue-workout.js';
 import type { WorkoutOffer } from '../../control/start-workout.js';
 import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
+import type { ConnectProgress } from '../../state/connect-progress.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import type { ReportedRir } from '../../schemas/set.js';
 import type { RememberedLoad } from '../../state/load-record.js';
@@ -121,6 +123,7 @@ export const REPLAY_UNKNOWN_FIELDS = [
   'nextExercise',
   'restNext',
   'workoutOffer',
+  'unfinishedWorkout',
   'offeredLoad',
   'sets.active.effort',
   'sets.active.repCount',
@@ -249,6 +252,11 @@ export interface SnapshotResponse {
    */
   workoutOffer: WorkoutOffer | null;
   /**
+   * The workout a restart cut off (VW-1282), which a tap can continue or end. Null while a session
+   * is open, in a replay, and below `VMCP_DASHBOARD_CONTROL=workout`.
+   */
+  unfinishedWorkout: UnfinishedWorkout | null;
+  /**
    * The load a tap could put on each unit for the lift in hand (VW-1143), or why there is none.
    * Null in a replay, and below `VMCP_DASHBOARD_CONTROL=load`.
    */
@@ -269,6 +277,11 @@ export interface SnapshotResponse {
    * unknown load, and an offline unit that may have dropped loaded, are both true.
    */
   mayBeLoaded: boolean;
+  /**
+   * How far a tapped Connect is (VW-1303), on whichever screen it was tapped: `side` is null while it
+   * looks for units, then the side of the unit it waits on. Null while none runs.
+   */
+  connecting: ConnectProgress | null;
   /**
    * Units that are not connected and may hold a load, with what was last seen on each (VW-1281).
    * Empty when there is none, and in a replay.
@@ -351,6 +364,8 @@ export interface SnapshotInput {
   restNext?: RestNext | null | undefined;
   /** The workout a tap could start (VW-1143). */
   workoutOffer?: WorkoutOffer | null | undefined;
+  /** The workout a restart cut off (VW-1282). */
+  unfinishedWorkout?: UnfinishedWorkout | null | undefined;
   /** The load a tap could apply, or why there is none (VW-1143). */
   offeredLoad?: OfferedLoad | null | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
@@ -359,6 +374,7 @@ export interface SnapshotInput {
   control?: DashboardControlLevel;
   /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
   mayBeLoaded?: boolean | undefined;
+  connecting?: ConnectProgress | null | undefined;
   rememberedLoads?: RememberedLoad[] | undefined;
   isStopping?: boolean | undefined;
   mayLeaveLoadOn?: boolean | undefined;
@@ -437,10 +453,12 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     nextExercise: input.nextExercise ?? null,
     restNext: input.restNext ?? null,
     workoutOffer: input.workoutOffer ?? null,
+    unfinishedWorkout: input.unfinishedWorkout ?? null,
     offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
     mayBeLoaded: input.mayBeLoaded ?? true,
+    connecting: input.connecting ?? null,
     rememberedLoads: input.rememberedLoads ?? [],
     isStopping: input.isStopping ?? false,
     mayLeaveLoadOn: input.mayLeaveLoadOn ?? true,

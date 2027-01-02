@@ -1668,6 +1668,16 @@ export class LiveState {
     return null;
   }
 
+  /**
+   * Take up a stored session again with its finished sets, oldest first (VW-1282). What the unit
+   * reports is left as it is. A no-op while a session is open, as in {@link startSession}.
+   */
+  resumeSession(session: ActiveSession, completedSets: readonly CompletedSetRecord[]): void {
+    if (this.session !== undefined) return;
+    this.startSession(session);
+    this.completedSets = completedSets.slice(-COMPLETED_SET_RING_CAP);
+  }
+
   /** Install a state rebuilt from the store (VW-1060); see `live-state-hydrate.ts`. */
   restore(state: RestoredLiveState): void {
     this.device = { ...state.device };

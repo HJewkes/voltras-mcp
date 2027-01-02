@@ -175,16 +175,25 @@ function nextLift(
   return { id, name: lift.name };
 }
 
-/** Move each unit in turn, and stop at the first that did not move. Its live state decides. */
+/**
+ * Move the units one after the other, and stop at the first that did not move. Its live state
+ * decides. The handler moves the unit before its first wait, and then saves the lift. Nothing may
+ * wait in the loop: a loan that ended there would leave the units on two lifts.
+ *
+ * A save that fails is only logged. The workout goes on, and the store may keep the older lift
+ * until the next move or the end of the session writes it again.
+ */
 async function moveAll(deps: WorkoutDeps, move: Move): Promise<CommandResult> {
   const { workoutId, to, slots } = move;
+  const moves: Promise<unknown>[] = [];
   for (const slot of slots) {
     if (exerciseIdOf(slot) === to.id) continue;
     const { slotId } = slot;
-    const moved = await deps.handlers['session.set_exercise']({ slot: slotId, exerciseId: to.id });
-    succeeded('session.set_exercise', slotId, moved);
+    const saved = deps.handlers['session.set_exercise']({ slot: slotId, exerciseId: to.id });
+    moves.push(saved.then((answer) => succeeded('session.set_exercise', slotId, answer)));
     if (exerciseIdOf(slot) !== to.id) break;
   }
+  await Promise.all(moves);
   const result = report(deps.state, workoutId, slots);
   const left = slots.filter((slot) => exerciseIdOf(slot) !== to.id).map(({ slotId }) => slotId);
   if (left.length === 0) return { outcome: 'ok', result };

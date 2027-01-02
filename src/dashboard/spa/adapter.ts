@@ -380,6 +380,8 @@ export interface Snapshot {
    * server or a hand-built test snapshot, which reads as true.
    */
   mayBeLoaded?: boolean;
+  /** A Connect tapped on any screen (VW-1303): the side it waits on, or null while it looks. */
+  connecting?: SnapshotResponse['connecting'];
   /** Units that are not connected and may hold a load (VW-1281). Absent on an older server. */
   rememberedLoads?: SnapshotResponse['rememberedLoads'];
   /** The server is about to end, and leaves any load on (VW-1281). */
@@ -394,6 +396,8 @@ export interface Snapshot {
   restNext?: SnapshotResponse['restNext'];
   /** What "Start workout" would open; null when there is nothing to start. */
   workoutOffer?: SnapshotResponse['workoutOffer'];
+  /** The workout a restart cut off (VW-1282); null, or absent from an older server, with none. */
+  unfinishedWorkout?: SnapshotResponse['unfinishedWorkout'];
   /** What "Apply" would set each unit to, or why there is nothing to offer. */
   offeredLoad?: SnapshotResponse['offeredLoad'];
   /**

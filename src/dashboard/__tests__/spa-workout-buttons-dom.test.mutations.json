@@ -18,8 +18,8 @@
     {
       "name": "a locked phone shows the buttons",
       "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
-      "find": "if (!isShut) return",
-      "replace": "if (!isShut || true) return",
+      "find": "if (!isShut) {",
+      "replace": "if (!isShut || isShut) {",
       "kills": ["the phone lock starts locked, and opens after a hold of one second"]
     },
     {

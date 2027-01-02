@@ -7,7 +7,8 @@
 // may name a load. So after a restart the row still blocks a second run, and the answer is
 // `unknown`.
 //
-// One command runs with no loan: connecting the units (VW-1280), see `runCounted`.
+// Two commands run with no loan: connecting the units (VW-1280), and continuing a workout
+// (VW-1282), see `runCounted`.
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -263,7 +264,7 @@ export async function runLent(
   return refused(loan.reason === 'engaged' && isSetOpen ? 'set_open' : loan.reason);
 }
 
-/** The one command that runs with no loan. */
+/** The command a refusal names, because it can take minutes. */
 export const CONNECT_COMMAND = 'control.connect';
 
 const busyWith = (lease: WriteLease): RefusalCode =>
@@ -275,7 +276,8 @@ const busyWith = (lease: WriteLease): RefusalCode =>
  * lifter, and a unit that has just connected has not reported. While it runs, every loan is
  * refused. A release takes none, so it still works.
  *
- * It asks for all that a loan does, except that the cables are slack: connecting sends no load.
+ * It asks for all that a loan does, except that the cables are slack: neither command sends a
+ * load, and a workout is continued while the load from before the restart is still on.
  */
 async function runCounted(
   { lease, slots }: Pick<ServerState, 'slots' | 'lease'>,

@@ -21,6 +21,7 @@ import type { Phase, Rep } from '@voltras/workout-analytics';
 import { rebuildPhaseFromSamples } from '@voltras/workout-analytics';
 
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import { bodySideOf } from '../store/body-side.js';
 import { normalisePositionsToMetres } from '../store/position-units.js';
 import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
 import type { SessionStore, StoredSession, StoredSet } from '../store/types.js';
@@ -112,9 +113,7 @@ async function liveAt(
   sets: readonly StoredSet[],
   at: Moment,
 ): Promise<Pick<HydratedSlot, 'live' | 'unknown'>> {
-  const closed = sets
-    .filter((set) => set.endedAt <= at.iso)
-    .sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+  const closed = closedBy(sets, at);
   const completed: Built<CompletedSetRecord>[] = [];
   for (const row of closed) completed.push(await withPairing(source, row, at));
   const covering = sets.filter((set) => set.endedAt > at.iso);
@@ -130,6 +129,35 @@ async function liveAt(
   const named = [...completed, ...(open === undefined ? [] : [open])].flatMap((b) => b.unknown);
   const noSet: UnknownField[] = open === undefined ? ['set'] : [];
   return { live, unknown: [...new Set([...ALWAYS_UNKNOWN, ...noSet, ...named])] };
+}
+
+const closedBy = (sets: readonly StoredSet[], at: Moment): StoredSet[] =>
+  sets.filter((set) => set.endedAt <= at.iso).sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+
+/**
+ * The finished sets among `sets` as a unit's own record of them, for a session that goes on after
+ * a restart (VW-1282). Unlike a replay it takes who lifted and with which side from the row as it
+ * is now.
+ */
+export async function finishedSets(
+  source: RowSource,
+  sets: readonly StoredSet[],
+  at: Date,
+): Promise<CompletedSetRecord[]> {
+  const moment = { iso: at.toISOString(), ms: at.getTime() };
+  const records: CompletedSetRecord[] = [];
+  for (const row of closedBy(sets, moment)) {
+    const { value } = await withPairing(source, row, moment);
+    const side = bodySideOf(row);
+    const { lifter, limb } = row;
+    const who = {
+      ...(lifter === undefined ? {} : { lifter }),
+      ...(limb === undefined ? {} : { limb }),
+    };
+    const set = { ...value.set, ...who };
+    records.push({ ...value, set, ...(side === undefined ? {} : { side }) });
+  }
+  return records;
 }
 
 /** The row keeps only its LAST exercise, lifter and carb note, so none of them has a date. */
