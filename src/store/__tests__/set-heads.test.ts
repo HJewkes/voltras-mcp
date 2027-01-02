@@ -59,7 +59,7 @@ describe('set heads', () => {
       expect(counted).toEqual({ length: reps.length });
     }
     const [full, byHand] = await store.listSetHeads({});
-    expect(Object.keys(full!)).toHaveLength(21);
+    expect(Object.keys(full!)).toHaveLength(22);
     expect(byHand).toMatchObject({ loggedReps: 8, statedRir: 2, loadBasis: 'dumbbell_each' });
   });
 

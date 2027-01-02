@@ -8437,6 +8437,7 @@ const SET_HEAD_COLUMNS = [
   'set_purpose',
   'is_warmup',
   'purpose_stated',
+  'partial',
   'training_mode',
   'weight_lbs',
   'chains_lbs',
@@ -8460,6 +8461,7 @@ function rowToSetHead(row: SetHeadRow & { rep_rows: number }): SetHead {
     sessionId: row.session_id,
     startedAt: row.started_at,
     endedAt: row.ended_at,
+    partial: row.partial !== 0,
     reps: { length: row.rep_rows },
   };
   applySetHead(row, out);

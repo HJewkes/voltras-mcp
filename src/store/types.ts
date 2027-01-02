@@ -1632,6 +1632,7 @@ export type SetHead = Pick<
   | 'capture'
   | 'setPurpose'
   | 'isWarmup'
+  | 'partial'
   | 'purposeStated'
   | 'trainingMode'
   | 'weightLbs'
