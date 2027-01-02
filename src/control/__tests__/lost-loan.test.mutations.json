@@ -1,0 +1,156 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "check 1: a late command starts another handler",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "state.lease.isTransferring() ? LEASE_LOST : runHandler",
+      "replace": "false ? LEASE_LOST : runHandler",
+      "kills": [
+        "a command that loses the units start workout",
+        "a command that loses the units start workout, when the plan cannot be linked",
+        "a command that loses the units next exercise",
+        "a command that loses the units end workout",
+        "a command that loses the units end workout, as a rep opens a set"
+      ]
+    },
+    {
+      "name": "check 2: a cascade writes on after the loan",
+      "file": "src/tools/device-tools.ts",
+      "find": "        fence: held,\n        oneAtATime",
+      "replace": "        oneAtATime",
+      "kills": [
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load"
+      ]
+    },
+    {
+      "name": "check 3: a read-back after the loan counts",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "if (held.intact()) return",
+      "replace": "if (held.generation >= 0) return",
+      "kills": [
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load"
+      ]
+    },
+    {
+      "name": "check 4: a late end closes the session",
+      "file": "src/tools/session-tools.ts",
+      "find": "  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);\n",
+      "replace": "",
+      "kills": ["a command that loses the units end workout, as a rep opens a set"]
+    },
+    {
+      "name": "check 5: a late end goes on to the other unit",
+      "file": "src/control/workout-sessions.ts",
+      "find": "    if (isLoanRevoked()) break;\n",
+      "replace": "",
+      "kills": [
+        "a command that loses the units end workout, with both sessions idle for hours",
+        "a command that loses the units end workout, both idle, when the store takes no end"
+      ]
+    },
+    {
+      "name": "check 5: a late end brings a session back",
+      "file": "src/control/workout-sessions.ts",
+      "find": " && !isLoanRevoked()",
+      "replace": "",
+      "kills": [
+        "a command that loses the units end workout, both idle, when the store takes no end"
+      ]
+    },
+    {
+      "name": "check 6: a late end takes the start back",
+      "file": "src/control/end-workout.ts",
+      "find": "unused.length === 0 || isLoanRevoked()",
+      "replace": "unused.length === 0",
+      "kills": [
+        "a command that loses the units end workout, with nothing recorded since the tap that started it"
+      ]
+    },
+    {
+      "name": "check 7: a late answer says the writes are over",
+      "file": "src/control/apply-load.ts",
+      "find": "isOver && !isLoanRevoked()",
+      "replace": "isOver",
+      "kills": [
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load"
+      ]
+    },
+    {
+      "name": "check 8: a command that lost the units reads as done",
+      "file": "src/control/run-command.ts",
+      "find": "result.outcome !== 'ok' || !isLoanRevoked()",
+      "replace": "result.outcome !== 'never'",
+      "kills": [
+        "a command that loses the units start workout",
+        "a command that loses the units end workout",
+        "a command that loses the units end workout, with nothing recorded since the tap that started it",
+        "a command that loses the units end workout, as a rep opens a set",
+        "a command that loses the units end workout, with both sessions idle for hours"
+      ]
+    },
+    {
+      "name": "check 9: a wait is not cut short",
+      "file": "src/state/lease-fence.ts",
+      "find": "        created.abort();\n      });",
+      "replace": "      });",
+      "kills": ["a command that loses the units a wait on a fence"]
+    },
+    {
+      "name": "check 9: a watcher runs as whoever ended the loan",
+      "file": "src/state/write-lease.ts",
+      "find": "AsyncResource.bind(listener)",
+      "replace": "listener",
+      "kills": ["a command that loses the units a wait on a fence"]
+    },
+    {
+      "name": "check 10: the coach is told that it lost a lease it holds",
+      "file": "src/state/lease-fence.ts",
+      "find": "reported || isLoanRevoked()",
+      "replace": "reported",
+      "kills": [
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load",
+        "a command that loses the units a wait on a fence"
+      ]
+    },
+    {
+      "name": "check 11: a tapped cascade writes side by side",
+      "file": "src/tools/device-tools.ts",
+      "find": "        oneAtATime: isOnLoan(),\n",
+      "replace": "",
+      "kills": [
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load"
+      ]
+    },
+    {
+      "name": "no check ever sees that the loan is over",
+      "file": "src/state/loan-scope.ts",
+      "find": "scope.getStore()?.revoked === true",
+      "replace": "false",
+      "kills": [
+        "a command that loses the units start workout",
+        "a command that loses the units start workout, when the plan cannot be linked",
+        "a command that loses the units next exercise",
+        "a command that loses the units end workout",
+        "a command that loses the units end workout, with nothing recorded since the tap that started it",
+        "a command that loses the units end workout, as a rep opens a set",
+        "a command that loses the units end workout, with both sessions idle for hours",
+        "a command that loses the units end workout, both idle, when the store takes no end",
+        "a command that loses the units apply the planned load",
+        "a command that loses the units step the load down",
+        "a command that loses the units a spoken load",
+        "a command that loses the units a wait on a fence"
+      ]
+    }
+  ]
+}
