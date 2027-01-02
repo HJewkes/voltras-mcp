@@ -15,7 +15,8 @@ import type {
   PlannerRead,
   WeekReviewView,
 } from '../types.js';
-import { because, CHANGES, CURRENT, type Change } from './blocks.js';
+import { because } from './reasons.js';
+import { CHANGES, CURRENT, type Change } from './blocks.js';
 import { avoidUnknown, DEFAULT_ANSWERS, draftEnd, makeDraft, type Draft } from './draft.js';
 import {
   attendanceOf,

@@ -19,7 +19,8 @@ import type {
   PlanWeek,
   SwapOption,
 } from '../types.js';
-import { because, type PlanRow } from './blocks.js';
+import type { PlanRow } from './blocks.js';
+import { because } from './reasons.js';
 import { carriedLoad, DEFAULT_ANSWERS, usable } from './draft.js';
 import { lbsOf, liftFor, specFor } from './lifts.js';
 import {
