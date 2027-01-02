@@ -1,5 +1,5 @@
-import { liftLine, type EstimatedDay } from '../../../screens/progress/chart-points';
-import type { ReadLbs } from '../../../../src/ui/planner/types';
+import { liftLine, type EstimatedDay } from '../../screens/progress/chart-points';
+import type { ReadLbs } from '../../../src/ui/planner/types';
 
 const eachUnit = (lbs: number): ReadLbs => ({ lbs, scale: 'each_unit', reads: 'each_unit' });
 const barTotal = (lbs: number): ReadLbs => ({ lbs, scale: 'bar_total', reads: 'bar_total' });

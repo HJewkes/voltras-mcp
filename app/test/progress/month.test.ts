@@ -1,5 +1,5 @@
-import { firstOfMonth, monthOf } from '../../../screens/progress/month';
-import type { PastWorkoutSummary } from '../../../../src/ui/planner/types';
+import { firstOfMonth, monthOf } from '../../screens/progress/month';
+import type { PastWorkoutSummary } from '../../../src/ui/planner/types';
 
 const workout = (on: string, sessionId = `s-${on}`) =>
   ({ sessionId, on, name: 'Upper A', sets: 9, minutes: null, isEasy: false }) as PastWorkoutSummary;
