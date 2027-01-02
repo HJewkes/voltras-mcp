@@ -30,6 +30,7 @@
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import { LeaseLostError } from '../state/lease-fence.js';
 import { isLoanRevoked } from '../state/loan-scope.js';
+import { saveHeldSets } from '../state/unsaved-sets.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -611,11 +612,23 @@ function trainingModeFromSnapshot(name: string | undefined): TrainingMode | unde
   return undefined;
 }
 
+interface SessionEndResult {
+  ok: true;
+  checkin?: CheckinWriteResult;
+  /** Finished sets still held in memory (VW-1306). */
+  unsaved_sets?: number;
+  unsaved_note?: string;
+}
+
+const UNSAVED_NOTE =
+  'The session ended, but a finished set could not be saved yet. It is kept in memory. Keep ' +
+  'Voltras running: it is saved with the next set, or when Voltras stops.';
+
 async function endSession(
   state: ServerState,
   slotId: string | undefined,
   checkin: z.infer<typeof SessionEndInput>['checkin'],
-): Promise<{ ok: true; checkin?: CheckinWriteResult } & ReturnType<typeof motorStopReport>> {
+): Promise<SessionEndResult & ReturnType<typeof motorStopReport>> {
   const resolvedSlotId = slotId ?? PRIMARY_SLOT;
   const slot = getSlot(state, resolvedSlotId);
   const active = slot.live.session;
@@ -688,15 +701,19 @@ async function endSession(
     );
   }
   await state.store.putSession(stored);
+  const unsavedSets = await saveHeldSets(state);
   // Strictly after the session row lands: the outbox renders from the store,
   // so it has to read the ended session, and it must never be able to fail a
   // close that already succeeded (it swallows its own errors).
   await writeSessionOutbox(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
   const release = motorStopReport(state, resolvedSlotId, motorStop);
-  return checkinResult !== undefined
-    ? { ok: true, checkin: checkinResult, ...release }
-    : { ok: true, ...release };
+  return {
+    ok: true,
+    ...(checkinResult === undefined ? {} : { checkin: checkinResult }),
+    ...(unsavedSets === 0 ? {} : { unsaved_sets: unsavedSets, unsaved_note: UNSAVED_NOTE }),
+    ...release,
+  };
 }
 
 interface CheckinTarget {

@@ -230,6 +230,20 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/unsaved-sets.ts': [
+    {
+      event: 'set_not_saved',
+      category: 'forSlot',
+      pattern: /state\.channels\.forSlot\(set\.slotId\)\.publish\(payload\('set_not_saved'/g,
+      count: 1,
+    },
+    {
+      event: 'set_saved_late',
+      category: 'forSlot',
+      pattern: /state\.channels\.forSlot\(set\.slotId\)\.publish\(payload\('set_saved_late'/g,
+      count: 1,
+    },
+  ],
   'state/velocity-loss-gate.ts': [
     {
       event: 'velocity_loss_watch_suppressed',

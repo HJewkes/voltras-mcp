@@ -32,6 +32,7 @@ import type { UnitOwner } from './state/unit-owner.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { recordLoads, rememberedLoads, startLoadRecorder } from './state/load-record.js';
+import { saveHeldSetsAtStop } from './state/unsaved-sets.js';
 import { startSessionJournal } from './state/journal-install.js';
 import { installDashboardControl } from './control/install.js';
 import { prepareReplay } from './state/replay-boot.js';
@@ -257,7 +258,10 @@ export async function runServer(): Promise<void> {
     // stdio pipe on reconnect rather than closing it cleanly, so we can't
     // rely on stdio teardown to propagate exit.
     installShutdownHook(pages, () =>
-      connection.close(state).finally(() => recordLoads(state, true)),
+      connection
+        .close(state)
+        .finally(() => recordLoads(state, true))
+        .finally(() => saveHeldSetsAtStop(state)),
     );
 
     // Single-line ready signal emitted once bootstrap is fully done and

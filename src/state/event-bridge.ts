@@ -196,6 +196,7 @@ import { evaluateEffortCue } from './effort-cue.js';
 import { logEffortGateDisagreement } from './effort-gate-disagreement.js';
 import { markSettingChange, repinEffortContext } from './effort-pin.js';
 import { onSetStarted } from './set-start-seam.js';
+import { saveHeldSets } from './unsaved-sets.js';
 import { guardClientListeners, guardStep } from './guard-listener.js';
 
 // The SDK declares a numeric `MovementPhase` enum with UNKNOWN = -1; the
@@ -439,9 +440,12 @@ function persistIdleRep(
     // `state.store?.` tolerates the bridge's partial test harnesses (which omit
     // `store`), matching the `state.config?.repSource` read below; production
     // state always carries one.
-    void state.store?.putIdleRep(stored).catch((err: unknown) => {
-      log.warn(`idle-rep persist failed on slot ${slotId}: ${String(err)}`);
-    });
+    void state.store
+      ?.putIdleRep(stored)
+      .then(() => saveHeldSets(state))
+      .catch((err: unknown) => {
+        log.warn(`idle-rep persist failed on slot ${slotId}: ${String(err)}`);
+      });
   } catch (err) {
     log.warn(`idle-rep persist threw on slot ${slotId}: ${String(err)}`);
   }
