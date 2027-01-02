@@ -40,6 +40,7 @@ export const HOST_FILES = [
   'src/host/ids.ts',
   'src/host/text-file.ts',
   'src/host/timers.ts',
+  'src/host/web.ts',
 ];
 
 // Names every engine has that the language itself does not define. Keep it short.

@@ -39,6 +39,7 @@ import type { RepSource } from '../config.js';
 import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
+import { copyData } from './copy-data.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
 import { DEVICE_SILENT_AFTER_SERVER_REPS, deviceRepCount } from './device-rep-count.js';
 import type { BarCount } from './bar-count.js';
@@ -1477,11 +1478,9 @@ export class LiveState {
       reps: [...this.set.reps],
       ...(this.set.firmwareReps !== undefined ? { firmwareReps: [...this.set.firmwareReps] } : {}),
       ...(this.set.effortContext !== undefined
-        ? { effortContext: structuredClone(this.set.effortContext) }
+        ? { effortContext: copyData(this.set.effortContext) }
         : {}),
-      ...(this.set.cueRecord !== undefined
-        ? { cueRecord: structuredClone(this.set.cueRecord) }
-        : {}),
+      ...(this.set.cueRecord !== undefined ? { cueRecord: copyData(this.set.cueRecord) } : {}),
     };
   }
 

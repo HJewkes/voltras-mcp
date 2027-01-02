@@ -2,6 +2,7 @@
 // timer is what makes sure: the store knows which workouts changed, whoever closed them.
 
 import { quietTimer } from '../../host/timers.js';
+import { steadyNow } from '../../host/web.js';
 import { log } from '../../logger.js';
 import { StopRun, type RunOutcome } from '../engine/run.js';
 import { type SyncEngine, type SyncReport } from '../engine/sync.js';
@@ -96,7 +97,7 @@ export class SyncRunner {
   }
 
   private async tryOnce(): Promise<RunOutcome | 'failed'> {
-    const startedAt = performance.now();
+    const startedAt = steadyNow();
     const checkNothingMissing = startedAt - this.checkedAt > WEEK_MS;
     try {
       const report = await this.engine.sync({ checkNothingMissing });

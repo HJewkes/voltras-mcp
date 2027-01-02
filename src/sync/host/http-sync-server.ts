@@ -3,6 +3,7 @@
 // Nothing thrown here quotes the key, a request or what the other end answered, so every error is
 // safe to log.
 
+import { hostFetch, parseUrl } from '../../host/web.js';
 import { writeDeviceAuth, DEVICE_AUTH_HEADER, type DeviceCredential } from '../device-auth.js';
 import { SyncUnreachableError, type SyncServer } from '../engine/ports.js';
 import {
@@ -35,15 +36,6 @@ export function readServerAddress(text: string): string | null {
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') return null;
   const isPrivate = url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname);
   return url.protocol === 'https:' || isPrivate ? url.origin : null;
-}
-
-/** `URL.parse`, which the app's engine lacks. */
-function parseUrl(text: string): URL | null {
-  try {
-    return new URL(text);
-  } catch {
-    return null;
-  }
 }
 
 /** The host's own, which must refuse a redirect when asked to. */
@@ -132,7 +124,7 @@ export function pairFailure(error: unknown): 'code_refused' | 'server_refused' |
 type Target = Omit<HttpSyncServerOptions, 'credential'> & { credential?: DeviceCredential };
 
 async function request(
-  { origin, credential, timeoutMs = TIMEOUT_MS, signal, fetch = globalThis.fetch }: Target,
+  { origin, credential, timeoutMs = TIMEOUT_MS, signal, fetch = hostFetch }: Target,
   path: string,
   body: unknown,
 ): Promise<{ status: number; json: unknown }> {

@@ -34,6 +34,7 @@ const SPOKEN_ANSWER_FILES = [
   'control/apply-load.ts',
   'control/workout-sessions.ts',
   'control/next-exercise.ts',
+  'control/bar-on-one-unit.ts',
   'errors.ts',
   'tools/voice-weight.ts',
 ];

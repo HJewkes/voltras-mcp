@@ -6,6 +6,7 @@ import { sha256Hex } from '../../host/hash';
 import { randomUUID } from '../../host/ids';
 import { openTextLog, readTextFile, replaceTextFile } from '../../host/text-file';
 import { delay, onNextTurn, quietTimer } from '../../host/timers';
+import { parseUrl, steadyNow } from '../../host/web';
 import type { Kit } from '../kit';
 
 export const TEXTS_TO_HASH = ['abc', '', '{"load":40}', 'Ünïcode 🏋️', 'x'.repeat(200)];
@@ -80,6 +81,14 @@ export function hostContract({ describe, it, expect }: Kit): void {
       await delay(20);
 
       expect(fired).toBe(false);
+    });
+
+    it('read an address, and have a clock that only goes up', async () => {
+      expect(parseUrl('https://server.example.ts.net/a')?.pathname).toBe('/a');
+      expect(parseUrl('server')).toBe(null);
+      const before = steadyNow();
+      await delay(5);
+      expect(steadyNow() > before).toBe(true);
     });
 
     it('run a call and pass on its result, without following it', async () => {

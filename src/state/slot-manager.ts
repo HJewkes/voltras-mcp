@@ -60,7 +60,7 @@ export function createSlot(state: ServerState, slotId: string, client: VoltraCli
   // no explicit slot arg), primary's client.isConnected flips true and it
   // joins the count.
   if (countConnectedSlots(state) >= MAX_SLOTS) {
-    throw new UserFacingError(`Maximum of ${MAX_SLOTS} slots supported in this release.`);
+    throw new UserFacingError(`Maximum of ${MAX_SLOTS} slots supported.`);
   }
   const slot: SlotState = {
     slotId,

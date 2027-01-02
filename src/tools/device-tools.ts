@@ -796,10 +796,7 @@ export function registerDeviceTools(
           );
         }
       } else if (countConnectedSlots(state) >= MAX_SLOTS) {
-        throwSdkLike(
-          'SLOT_LIMIT_EXCEEDED',
-          `Maximum of ${MAX_SLOTS} slots supported in this release.`,
-        );
+        throwSdkLike('SLOT_LIMIT_EXCEEDED', `Maximum of ${MAX_SLOTS} slots supported.`);
       }
       const device = state.manager.devices.find((d) => d.id === input.deviceId);
       if (device === undefined) {
