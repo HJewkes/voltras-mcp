@@ -79,7 +79,7 @@ export interface LintPlanInput {
 }
 
 /** `null` = the tier has no per-session number to compare against. */
-const SETS_PER_EXERCISE_CEILING: Record<Tier, number | null> = {
+export const SETS_PER_EXERCISE_CEILING: Record<Tier, number | null> = {
   beginner: 5,
   intermediate: 4,
   advanced: null,
@@ -92,7 +92,7 @@ const SETS_PER_EXERCISE_CEILING: Record<Tier, number | null> = {
 // LOWER than the beginner one and ends at the same place, so the two share a
 // ceiling — an intermediate may earn more across the mesocycle, which is why the
 // warning is advisory and says so.
-const SETS_PER_MUSCLE_PER_SESSION_CEILING: Record<Tier, number | null> = {
+export const SETS_PER_MUSCLE_PER_SESSION_CEILING: Record<Tier, number | null> = {
   beginner: 8,
   intermediate: 8,
   advanced: null,
@@ -110,7 +110,7 @@ const SETS_PER_MUSCLE_RANGE_FLOOR: Record<Tier, number> = {
 // sets/muscle/week (rp-s5-volume-err-low-first-week). Neither the ticket nor
 // the cited RP prose states an intermediate or advanced weekly figure, so
 // both are `null` per REVIEW FOCUS 1 — leave null, never guess.
-const HARD_SETS_PER_MUSCLE_PER_WEEK_CEILING: Record<Tier, number | null> = {
+export const HARD_SETS_PER_MUSCLE_PER_WEEK_CEILING: Record<Tier, number | null> = {
   beginner: 20,
   intermediate: null,
   advanced: null,

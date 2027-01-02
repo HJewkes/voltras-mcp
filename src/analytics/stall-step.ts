@@ -27,6 +27,13 @@ export function plateauReferenceStepLbs(loadLbs: number): number {
   return computePercentIncrement(loadLbs, percentOfLoad, floorLbs, capLbs);
 }
 
+/**
+ * `detectPlateau`'s `minDays` floor, restated here only because WA does not
+ * report the value it used back on `PlateauDetection`. Kept in sync by
+ * `computeHistoryTrend` passing `input.minDays` through when the caller set one.
+ */
+export const WA_DEFAULT_PLATEAU_MIN_DAYS = 14;
+
 /** The trailing run that is a flatline, with the evidence that made it one. */
 export interface Flatline {
   days: number;
