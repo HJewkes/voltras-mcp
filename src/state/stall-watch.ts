@@ -35,6 +35,13 @@ export const STALL_LOCKOUT_MARGIN_FRACTION = 0.25;
 /** A rep spanning less cable than this gives no usable range: a jiggle, not a rep. */
 export const STALL_MIN_RANGE_M = 0.1;
 
+/**
+ * How much of its own range a rep must cover both up and down to read as finished
+ * while no later rep has started. A rep stuck on the way up or halfway down falls
+ * short, and so does lifting the bar off the rack before the first real descent.
+ */
+export const STALL_FINISHED_REP_FRACTION = 0.75;
+
 /** The set's range of motion, in metres of cable extension. Lockout is the top. */
 export interface StallRange {
   bottomM: number;
@@ -51,7 +58,10 @@ export interface StallWatch {
   setId: string;
   /** Whether the set's exercise is one the release covers; an uncovered watch never arms. */
   covered: boolean;
-  /** How many reps the set held when the arming was last worked out. */
+  /**
+   * How many reps the set held when an earlier rep last settled the arming. Absent
+   * while the arming rests on the newest rep, which each frame can still change.
+   */
   armedAtReps?: number;
   /** Absent until a finished rep gives the range: rep 1 is never covered. */
   arming?: StallArming;
@@ -91,6 +101,16 @@ export function rangeOfFinishedReps(finishedReps: readonly Rep[]): StallRange | 
     }
   }
   return widest;
+}
+
+/** Whether the set's newest rep went up and came back down, with the next rep not yet started. */
+export function isBackAtBottom(rep: Rep): boolean {
+  const range = rangeOfRep(rep);
+  if (range === undefined || rep.eccentric.samples.length === 0) return false;
+  const needM = (range.topM - range.bottomM) * STALL_FINISHED_REP_FRACTION;
+  const upM = range.topM - rep.concentric.startPosition;
+  const downM = range.topM - rep.eccentric.endPosition;
+  return upM >= needM && downM >= needM;
 }
 
 /** One frame that is still, carries at least half the load, and sits short of lockout. */
