@@ -9,7 +9,8 @@
     "src/analytics/__tests__/deload-ladder.test.ts",
     "src/analytics/__tests__/workout-analytics-types.test.ts",
     "src/coaching/__tests__/numbers.test.ts",
-    "src/coaching/__tests__/types.test.ts"
+    "src/coaching/__tests__/types.test.ts",
+    "src/coaching/__tests__/week-days.test.ts"
   ],
   "include": []
 }
