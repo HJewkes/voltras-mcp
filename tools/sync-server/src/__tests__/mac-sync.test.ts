@@ -336,6 +336,30 @@ describe('two computers', () => {
     expect(await a.store.getRig('rig-1')).toEqual(weighed);
   });
 
+  it('share a program, and its new dates', async () => {
+    const [a, b] = [await mac('a'), await mac('b')];
+    const block = { id: 'block-1', programId: 'p-1', orderIndex: 0, name: 'Base', weeksCount: 2 };
+    const dates = { blockId: 'block-1', weeksCount: 2, skips: [] };
+    const program = { id: 'p-1', name: 'made-up program', createdAt: hoursAgo(50) };
+    await a.store.putTrainingProgram(program);
+    await a.store.putTrainingBlock(block);
+    await a.store.appendBlockSchedule({
+      ...dates,
+      ...{ startsOn: '2026-03-02', kind: 'planned', changedBy: 'user', declaredAt: hoursAgo(50) },
+    });
+    await syncAll(a, b);
+    await b.store.appendBlockSchedule({
+      ...dates,
+      ...{ startsOn: '2026-03-09', kind: 'moved', changedBy: 'user', declaredAt: hoursAgo(1) },
+    });
+    await syncAll(b, a);
+
+    expect(await b.store.getTrainingProgram('p-1')).toEqual(program);
+    const history = await a.store.listBlockScheduleHistory('block-1');
+    expect(history.map(({ startsOn }) => startsOn)).toEqual(['2026-03-02', '2026-03-09']);
+    expect(history).toEqual(await b.store.listBlockScheduleHistory('block-1'));
+  });
+
   it('can rebuild the server from one of them', async () => {
     const a = await mac('a');
     for (const id of ['w-1', 'w-2', 'w-3', 'w-4']) await train(a, id, hoursAgo(20));

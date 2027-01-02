@@ -7,7 +7,6 @@ import { sha256 } from '../../__tests__/sha256.js';
 import { canonicalJson } from '../../document/canonical-json.js';
 import { editExercise, madeUpPlan } from '../../plan/__tests__/made-up-plan.js';
 import { PLAN_RULES } from '../../plan/rules.js';
-import { type PlanBody } from '../../plan/schema.js';
 import { madeUpRig } from '../../rig/__tests__/made-up-rig.js';
 import { RIG_RULES } from '../../rig/rules.js';
 import { Device, DeviceDied, type RunHook } from '../../testing/device.js';
@@ -17,8 +16,7 @@ import {
   type KindStore,
 } from '../../testing/device-store.js';
 import { createMemoryServer } from '../../testing/memory-server.js';
-import { MemoryStore } from '../../testing/memory-store.js';
-import { PLAN_SHAPE } from '../../testing/plan-device.js';
+import { planStore, type PlanStore } from '../../testing/plan-device.js';
 import { rigStore, type RigStore } from '../../testing/rig.js';
 import { contentsOf } from '../../testing/simulator.js';
 import { SyncRefusedError, type VersionServer } from '../../version-server.js';
@@ -31,7 +29,7 @@ import { SyncUnreachableError } from '../ports.js';
 interface Lifter {
   readonly device: Device;
   readonly rigs: RigStore;
-  readonly plans: MemoryStore<PlanBody>;
+  readonly plans: PlanStore;
 }
 
 const BAR = madeUpRig('long bar');
@@ -83,21 +81,30 @@ async function settle(...lifters: Lifter[]): Promise<void> {
   }
 }
 
-/** The stores of one device. Rigs share its parked list, and on a real device its file too. */
+/** The stores of one device. The others share its parked list, and on a real device its file too. */
 export interface KindsToTest {
   readonly makeStore: () => DeviceStore;
   /** In memory unless given. */
   readonly makeRigs?: (store: DeviceStore) => RigStore;
+  /** In memory unless given. */
+  readonly makePlans?: (store: DeviceStore) => PlanStore;
 }
 
-const inMemory = ({ parked }: { readonly parked: DeviceParkedList }): RigStore => rigStore(parked);
+interface Parking {
+  readonly parked: DeviceParkedList;
+}
+const rigsInMemory = ({ parked }: Parking): RigStore => rigStore(parked);
+const plansInMemory = ({ parked }: Parking): PlanStore => planStore(parked);
 
-export function kindsContract({ makeStore, makeRigs = inMemory }: KindsToTest): void {
+export function kindsContract({
+  makeStore,
+  makeRigs = rigsInMemory,
+  makePlans = plansInMemory,
+}: KindsToTest): void {
   const newLifter = (name: string, server: VersionServer, newestKindFirst = false): Lifter => {
     const device = new Device(name, server, sha256, makeStore());
     device.newestKindFirst = newestKindFirst;
-    const { parked } = device.store;
-    return { device, rigs: makeRigs(device.store), plans: new MemoryStore(PLAN_SHAPE, parked) };
+    return { device, rigs: makeRigs(device.store), plans: makePlans(device.store) };
   };
 
   /** Two devices that know every kind. */

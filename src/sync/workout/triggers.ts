@@ -47,11 +47,11 @@ const LINK_COLUMNS: Readonly<Record<PlanTarget, string>> = {
 };
 const LINKS = Object.entries(LINK_COLUMNS) as [PlanTarget, string][];
 
-const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
-const DELETION_COLUMNS = '(kind, doc_id, item, item_id, deleted_at)';
-const KEEP_LATEST_DELETION = `ON CONFLICT (kind, doc_id, item, item_id)
+export const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
+export const DELETION_COLUMNS = '(kind, doc_id, item, item_id, deleted_at)';
+export const KEEP_LATEST_DELETION = `ON CONFLICT (kind, doc_id, item, item_id)
     DO UPDATE SET deleted_at = excluded.deleted_at;`;
-const COUNT_UP = 'ON CONFLICT (kind, doc_id) DO UPDATE SET changes = changes + 1;';
+export const COUNT_UP = 'ON CONFLICT (kind, doc_id) DO UPDATE SET changes = changes + 1;';
 
 const workoutOfSet = (row: RowName): string =>
   `(SELECT session_id FROM sets WHERE id = ${row}.set_id)`;

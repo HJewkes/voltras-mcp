@@ -50,7 +50,7 @@ describe('v46 -> v47 migration', () => {
 
     expect(profile).toMatchObject({ lastBreakMonths: 24 });
     expect(profile?.returnBreakMonths).toBeUndefined();
-    expect(userVersion()).toBe(57);
+    expect(userVersion()).toBe(59);
   });
 
   it('round-trips a return break across a re-open', async () => {

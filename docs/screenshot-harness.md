@@ -300,6 +300,10 @@ pinned to (`scripts/fixed-clock-preload.mjs`). The other baselined shots print n
 the goals pages show relative weeks ("Week 2 of 12") from a reading seeded seven days back, and
 the header clock is the pinned page clock.
 
+**A picture of the catalog.** `plan-builder` searches the catalog for its `catalogSearch`, and the
+harness takes the expected count from the server's answer to the same search. A new lift changes
+the picture, and so the baseline, only when the search finds it.
+
 **Refreshing the baseline.** When a pull request changes a page on purpose, the check fails
 and uploads the fresh render of each differing shot as the `captures-diff-attempt-<n>`
 artifact. Download it, copy the named shots into `.github/captures-linux/`, and commit them

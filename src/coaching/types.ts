@@ -257,6 +257,8 @@ export interface CoachInput {
   readonly gear: Gear | null;
   /** `null`: not asked. `[]`: nothing to avoid. */
   readonly avoid: readonly Movement[] | null;
+  /** Absent: none answered. */
+  readonly attachments?: AttachmentAnswers;
   readonly clearance?: StoredReturnClearance;
   readonly dietPhase?: DietPhase;
   /** The return window. `null`: no read was possible, which is not "no break". */
@@ -311,6 +313,8 @@ export interface DraftLift {
   readonly rir: number | null;
   readonly restSec: number;
   readonly load: Load;
+  /** What it needs that nobody has said the lifter has. Absent: nothing to ask. */
+  readonly unconfirmed?: readonly AttachmentNeed[];
 }
 
 export interface DraftDay {

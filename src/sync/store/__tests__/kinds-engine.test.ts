@@ -1,4 +1,4 @@
-// Workouts and rigs synced from one file, with plans beside them (VW-1304).
+// Workouts, rigs and plans synced from one file (VW-1304).
 
 import { afterEach, describe } from 'vitest';
 
@@ -19,5 +19,6 @@ describe('several kinds on the real store', { timeout: 60_000 }, () => {
       return store;
     },
     makeRigs: (store) => (store as SqliteDeviceStore).rigs,
+    makePlans: (store) => (store as SqliteDeviceStore).plans,
   });
 });

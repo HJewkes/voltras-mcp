@@ -16,8 +16,8 @@ import { parkedHere, type Run } from './run.js';
  */
 export async function retryParked<Body>(run: Run<Body>): Promise<void> {
   for (const document of await parkedHere(run)) {
-    // A question waits for the lifter, and an answer has gone out already.
-    if (document.question !== null) continue;
+    // A choice waits for the lifter, and an answer has gone out already.
+    if (document.reason === 'needs_choice') continue;
     await takeIn(run, document);
   }
   if (run.rules.moves === null) return;

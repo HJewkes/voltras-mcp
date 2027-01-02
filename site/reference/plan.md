@@ -270,7 +270,7 @@ READS ONLY and never plans anything by itself: run the sitting only after asking
 
 Draft a whole block by rule: days, lifts, sets, reps and loads, each with its reason.
 
-Writes nothing to the plan. ASK the lifter for `gear` and which movements to `avoid` (`[]` for none); leave out what they have not answered. `startsOn` is a Monday. `drafted: false` says why, with questions in `asks`. A load is in `lbs` with its scale: `bar_total` is both units together. `find_it` has no number: the lifter works up to it. `estimateLbs` in later weeks is a guess to show, never a load to set.
+Writes nothing to the plan. `gear` and `avoid` default to the answers saved with `profile.set_training_background`; pass them only to differ for this draft. ASK for what was never answered and save it there. `confirm` on a lift names an attachment nobody has answered for. `startsOn` is a Monday. `drafted: false` says why, with questions in `asks`. A load is in `lbs` with its scale: `bar_total` is both units together. `find_it` has no number: the lifter works up to it. `estimateLbs` in later weeks is a guess to show, never a load to set.
 
 **Parameters**
 

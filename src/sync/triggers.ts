@@ -1,9 +1,14 @@
 // The change triggers of every kind that syncs, for a migration or an import (VW-1304).
 
+import { PLAN_TRIGGERS } from './plan/triggers.js';
 import { RIG_TRIGGERS } from './rig/triggers.js';
 import { type Trigger, WORKOUT_TRIGGERS } from './workout/triggers.js';
 
-export const SYNC_TRIGGERS: readonly Trigger[] = [...WORKOUT_TRIGGERS, ...RIG_TRIGGERS];
+export const SYNC_TRIGGERS: readonly Trigger[] = [
+  ...WORKOUT_TRIGGERS,
+  ...RIG_TRIGGERS,
+  ...PLAN_TRIGGERS,
+];
 
 interface SqlRunner {
   exec(sql: string): void;

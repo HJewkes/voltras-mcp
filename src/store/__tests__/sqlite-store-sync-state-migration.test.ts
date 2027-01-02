@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { PLAN_TRIGGERS } from '../../sync/plan/triggers.js';
 import { dropSyncTriggers } from '../../sync/triggers.js';
 import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
@@ -115,7 +116,7 @@ describe('v56 -> v57 migration (VW-1304)', () => {
       ['bench-test', 'mixed', 'no-sets', 'trained'].map((doc_id) => ({ doc_id, changes: 1 })),
     );
     expect(marked()).toEqual(first);
-    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 57 }]);
+    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 59 }]);
   });
 
   it('copies the plan links that are there and leaves the training rows alone', async () => {
@@ -138,6 +139,18 @@ describe('v56 -> v57 migration (VW-1304)', () => {
         assignment_id: 'assign-1',
       })),
     );
+  });
+
+  it('gives a store from before plans could be sent the triggers that watch them', async () => {
+    await reopen();
+    const fresh = syncSchema();
+    onDb((db) => {
+      for (const { name } of PLAN_TRIGGERS) db.exec(`DROP TRIGGER ${name}`);
+      db.exec('PRAGMA user_version = 58');
+    });
+    await reopen();
+
+    expect(syncSchema()).toEqual(fresh);
   });
 
   it('gives an upgraded store the same tables, indexes and triggers as a new one', async () => {
@@ -170,7 +183,7 @@ describe('v56 -> v57 migration (VW-1304)', () => {
     stepBackToV55(path, { apply: true });
     await reopen();
 
-    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 57 }]);
+    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 59 }]);
     expect(marked()).toEqual(before);
   });
 });

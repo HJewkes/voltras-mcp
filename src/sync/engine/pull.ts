@@ -173,5 +173,9 @@ export async function applyHead<Body>(
   if (outcome === 'workout_open') throw new StopRun('workout_open');
   if (outcome === 'refused') return park(run, document, 'store_refused');
   if (outcome === 'owned_elsewhere') return park(run, document, 'owned_elsewhere');
+  if (outcome === 'overlaps') {
+    const question = { versions: [opened.version], chosen: null };
+    return run.parked.park({ kind, docId, heads: [head], reason: 'overlaps', question });
+  }
   run.tally.applied += 1;
 }

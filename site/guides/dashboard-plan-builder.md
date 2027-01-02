@@ -29,7 +29,7 @@ it is not, start with [Set it up and open it](/guides/dashboard-setup).
 <CaptureCallouts
   shot="plan-builder"
   :callouts='[
-    {"quote": "35 exercises", "text": "The catalog on the left, with how many exercises match the current search."},
+    {"quote": "Exercise catalog", "text": "The catalog on the left, here searched for chest, with how many exercises match."},
     {"quote": "Push A Block 1 · Week 1 · 3 exercises completed", "text": "A workout in the Workouts list, with its block, week, exercise count and a completed badge."},
     {"quote": "Push A — planned exercises", "text": "The editor for the selected workout."},
     {"quote": "1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest", "text": "One planned exercise: sets, rep range, load and rest."},

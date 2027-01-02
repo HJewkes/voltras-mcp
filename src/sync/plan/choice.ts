@@ -22,7 +22,7 @@ import {
 } from './schema.js';
 
 /**
- * Settles two open versions when there is nothing to choose: they are equal, or only one of them
+ * Settles two open versions when there is nothing to choose: they hold the same plan, or only one of them
  * differs from the version both were made from. Otherwise `null`: ask the lifter.
  */
 export function mergePlans(
@@ -32,6 +32,10 @@ export function mergePlans(
 ): Merged<PlanBody> | null {
   const [one, other] = [arrangePlan(a.body), arrangePlan(b.body)];
   if (sameValue(one, other)) return { body: one, notes: [] };
+  // Both deleted the same row, each at its own time. The plans say the same, so nobody is asked.
+  if (sameValue({ ...one, deleted: [] }, { ...other, deleted: [] })) {
+    return { body: withDeleted(one, [...one.deleted, ...other.deleted]), notes: [] };
+  }
   if (base === null) return null;
   const before = arrangePlan(base);
   if (sameValue(one, before)) return { body: other, notes: [] };
@@ -53,27 +57,31 @@ export interface PassedOverPlan {
  * The plans passed over stay on the server as they were.
  */
 export function choosePlan(chosen: PlanBody, others: readonly PassedOverPlan[]): PlanBody {
-  const live = livePlanKeys(chosen);
+  const own = deletedPlanKeys(chosen);
+  const passedOver = others.flatMap(({ body, receivedAt }) => [
+    ...body.deleted,
+    ...PLAN_PART_NAMES.flatMap((part) =>
+      planRows(body, part)
+        .filter(({ id }) => !own.has(planRowKey(part, id)))
+        .map(({ id }) => ({ part, id, deletedAt: receivedAt })),
+    ),
+  ]);
+  return withDeleted(chosen, [...chosen.deleted, ...passedOver]);
+}
+
+/** `body` with these delete records: one for each row it does not hold, with the earliest time. */
+function withDeleted(body: PlanBody, records: readonly DeletedPlanRow[]): PlanBody {
+  const live = livePlanKeys(body);
   const deleted = new Map<string, DeletedPlanRow>();
-  const add = (row: DeletedPlanRow): void => {
+  for (const row of records) {
     const key = planRowKey(row.part, row.id);
     const known = deleted.get(key);
-    if (live.has(key)) return;
+    if (live.has(key)) continue;
     if (known === undefined || compareText(row.deletedAt, known.deletedAt) < 0) {
       deleted.set(key, row);
     }
-  };
-  chosen.deleted.forEach(add);
-  for (const { body, receivedAt } of others) {
-    body.deleted.forEach(add);
-    for (const part of PLAN_PART_NAMES) {
-      const own = chosen.deleted.filter((row) => row.part === part).map((row) => row.id);
-      planRows(body, part)
-        .filter(({ id }) => !own.includes(id))
-        .forEach(({ id }) => add({ part, id, deletedAt: receivedAt }));
-    }
   }
-  return arrangePlan({ ...chosen, deleted: [...deleted.values()] });
+  return arrangePlan({ ...body, deleted: [...deleted.values()] });
 }
 
 /**

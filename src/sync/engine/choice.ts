@@ -25,7 +25,8 @@ export async function answerQuestion(
   chosen: string,
 ): Promise<boolean> {
   const now = await findParked(parked, shown);
-  if (now === undefined || now.question === null || !sameHeads(now, shown)) return false;
+  if (now?.reason !== 'needs_choice' || now.question === null) return false;
+  if (!sameHeads(now, shown)) return false;
   if (!now.heads.some((head) => head.versionId === chosen)) return false;
   await parked.park({ ...now, question: { ...now.question, chosen } });
   return true;

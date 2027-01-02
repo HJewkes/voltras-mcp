@@ -44,8 +44,8 @@ export const madeUpSchedule = (
     starts_on: startsOn,
     weeks_count: 2,
     skips_json: '[]',
-    kind: 'placed',
-    changed_by: 'lifter',
+    kind: 'planned',
+    changed_by: 'user',
     declared_at: AT,
   });
 

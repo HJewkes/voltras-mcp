@@ -15,6 +15,10 @@ const TARGETS: readonly {
   { target: 'workout_template', column: 'workout_template_id', table: 'workout_templates' },
 ];
 
+/** A row that names nothing and stands behind no link has nothing left to say. */
+const NAMES_NOTHING = `planned_exercise_id IS NULL AND workout_template_id IS NULL
+  AND id NOT IN (SELECT assignment_id FROM sync_links WHERE assignment_id IS NOT NULL)`;
+
 /** Makes the workout's links exactly `links`. */
 export function writeLinks(db: SqlDriver, docId: string, links: readonly PlanLink[]): void {
   const wanted = new Set(links.map(planLinkKey));
@@ -46,17 +50,38 @@ function removeLink(
     target,
     targetId,
   );
-  // A row that names nothing and stands behind no link has nothing left to say.
-  db.prepare(
-    `DELETE FROM program_assignments
-      WHERE session_id = ? AND planned_exercise_id IS NULL AND workout_template_id IS NULL
-        AND id NOT IN (SELECT assignment_id FROM sync_links WHERE assignment_id IS NOT NULL)`,
-  ).run(docId);
+  db.prepare(`DELETE FROM program_assignments WHERE session_id = ? AND ${NAMES_NOTHING}`).run(
+    docId,
+  );
+}
+
+/**
+ * Deleting a plan row blanks it in `program_assignments`. If the row is back, because the lifter went
+ * back to another version of the plan, the links it had wait like any other.
+ */
+function releaseBlanked(db: SqlDriver, { target, column, table }: (typeof TARGETS)[number]): void {
+  const blanked = db
+    .prepare(
+      `SELECT assignment_id AS id FROM sync_links
+        WHERE target = ? AND EXISTS (SELECT 1 FROM ${table} WHERE id = sync_links.target_id)
+          AND assignment_id IN (SELECT id FROM program_assignments WHERE ${column} IS NULL)`,
+    )
+    .all(target) as { id: string }[];
+  const release = db.prepare(
+    'UPDATE sync_links SET assignment_id = NULL WHERE target = ? AND assignment_id = ?',
+  );
+  const remove = db.prepare(`DELETE FROM program_assignments WHERE id = ? AND ${NAMES_NOTHING}`);
+  for (const { id } of blanked) {
+    release.run(target, id);
+    remove.run(id);
+  }
 }
 
 /** Joins every waiting link whose workout and plan row are both here, in any workout. */
 export function joinWaitingLinks(db: SqlDriver): void {
-  for (const { target, column, table } of TARGETS) {
+  for (const entry of TARGETS) {
+    const { target, column, table } = entry;
+    releaseBlanked(db, entry);
     const waiting = db
       .prepare(
         `SELECT session_id AS docId, target_id AS targetId, assigned_at AS assignedAt
