@@ -7,13 +7,14 @@ import { freeWeightOf } from '../../../coaching/pick-lifts.js';
 import { isLoggedLift } from '../../../exercises/logged-lift.js';
 import { titanMusclesFor } from '../../../dashboard/read-models/muscle-set-scope.js';
 import { readLiftUnits, type LiftUnits } from '../../../plan/lift-units.js';
-import { statedCardCoupling } from '../../../store/bar-efforts.js';
+import { needsRepRows } from '../../../state/bar-count.js';
+import { barPairsByGroup, statedCardCoupling } from '../../../store/bar-efforts.js';
 import {
   LOCAL_USER_ID,
   type ExerciseSetsFilter,
   type SessionStore,
   type StoredSession,
-  type StoredSet,
+  type SetHead,
   type UnitCoupling,
 } from '../../../store/types.js';
 import type { Lift } from '../types.js';
@@ -41,15 +42,23 @@ export type Reads = ReturnType<typeof openReads>;
 
 export function openReads({ store, exercises, now }: PlannerDeps) {
   const nowIso = now().toISOString();
-  const sets = once((exerciseId) =>
-    store.getSetsForExercise({ userId: LOCAL_USER_ID, exerciseId, to: nowIso }),
-  );
   const setups = once((exerciseId) =>
     store.listExerciseSetups({ userId: LOCAL_USER_ID, exerciseId }),
   );
+  const coupling = once(
+    (exerciseId): Promise<UnitCoupling | undefined> =>
+      statedCardCoupling(
+        { listExerciseSetups: () => setups(exerciseId) },
+        { userId: LOCAL_USER_ID, exerciseId },
+      ),
+  );
+  const sets = once(async (exerciseId) => {
+    const heads = await store.listSetHeads({ exerciseId, to: nowIso });
+    return withNeededReps({ store }, heads, await coupling(exerciseId));
+  });
   /** One lift's own rows, for the readers that take a store. */
   const liftStore = {
-    getSetsForExercise: ({ exerciseId }: ExerciseSetsFilter): Promise<StoredSet[]> =>
+    getSetsForExercise: ({ exerciseId }: ExerciseSetsFilter): Promise<SetHead[]> =>
       sets(exerciseId),
     listExerciseSetups: ({ exerciseId }: { exerciseId: string }) => setups(exerciseId),
     listExerciseChapters: once((exerciseId) =>
@@ -72,7 +81,7 @@ export function openReads({ store, exercises, now }: PlannerDeps) {
         liftStore.listExerciseChapters(exerciseId),
     },
     liftSets: sets,
-    setsOfSession: once((sessionId) => store.getSetsForSession(sessionId)),
+    setsOfSession: once((sessionId) => store.listSetHeads({ sessionId })),
     /** The owner's training sessions, oldest first. */
     trainingSessions: (): Promise<Map<string, StoredSession>> => training(''),
     session: once((sessionId) => store.getSession(sessionId)),
@@ -80,11 +89,21 @@ export function openReads({ store, exercises, now }: PlannerDeps) {
       (exerciseId): Promise<LiftUnits> =>
         readLiftUnits({ store: liftStore, exercises }, exerciseId),
     ),
-    coupling: once(
-      (exerciseId): Promise<UnitCoupling | undefined> =>
-        statedCardCoupling(liftStore, { userId: LOCAL_USER_ID, exerciseId }),
-    ),
+    coupling,
   };
+}
+
+/** Rep rows are read for one thing: a bar's set that its two units did not count alike. */
+export async function withNeededReps(
+  { store }: Pick<PlannerDeps, 'store'>,
+  heads: readonly SetHead[],
+  coupling: UnitCoupling | undefined,
+): Promise<SetHead[]> {
+  const pairs = [...barPairsByGroup(heads, coupling).values()];
+  const wanted = new Set(pairs.filter(([a, b]) => needsRepRows(a, b)).flat());
+  return Promise.all(
+    heads.map(async (head) => (wanted.has(head) ? ((await store.getSet(head.id)) ?? head) : head)),
+  );
 }
 
 /** A lift the catalog does not know keeps its id for a name, and no muscles. */

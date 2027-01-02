@@ -112,6 +112,23 @@ describe('a lift before today', () => {
     expect(recent.map(({ on }) => on)).toEqual(['2026-09-30', '2026-10-07']);
   });
 
+  it('counts a rep one unit of a bar missed, when both cables made it', async () => {
+    store = await madeUpStore();
+    const one = { total: 134, reps: [10] };
+    await madeUp.putBarSession(store, { id: 'missed-rep', on: '2026-10-09' }, one);
+    const ends = Array.from({ length: 10 }, (_, i) => ({ ts: (i + 1) * 3_000 }));
+    for (const [side, seen] of [
+      ['left', ends],
+      ['right', ends.filter((_, i) => i !== 4)],
+    ] as const) {
+      const set = (await store.getSet(`missed-rep-${side}-0`))!;
+      const firmwareRepsJson = JSON.stringify(seen);
+      await store.putSet({ ...set, firmwareRepCount: seen.length, firmwareRepsJson });
+    }
+    const { last } = await todayLift(madeUp.BAR);
+    expect(last).toMatchObject({ on: '2026-10-09', sets: [{ reps: 10 }] });
+  });
+
   it('marks an easy week, and never calls it a record', async () => {
     store = await madeUpStore();
     const done = { total: 300, reps: [10] };

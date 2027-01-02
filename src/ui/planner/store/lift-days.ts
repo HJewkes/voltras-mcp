@@ -8,17 +8,17 @@ import { localDate } from '../../../analytics/training-days.js';
 import { asBarEfforts, readsAsBarRow } from '../../../store/bar-efforts.js';
 import { effortKeyOf } from '../../../store/effort-count.js';
 import { rowOrLoggedReps } from '../../../store/rep-count.js';
-import type { StoredSession, StoredSet } from '../../../store/types.js';
+import type { StoredSession, SetHead } from '../../../store/types.js';
 import { selectReportedWorkingSets } from '../../../store/working-sets.js';
 import type { DoneSet, LiftDay } from '../types.js';
 import { doneLoad } from './loads.js';
-import type { Reads } from './reads.js';
+import { withNeededReps, type Reads } from './reads.js';
 
 /** Whether a session belongs to an easy week. */
 export type IsEasy = (sessionId: string, on: string) => boolean;
 
 /** The local day a session counts for: the day it ended, as every session count has it. */
-export function dayOfSession(session: StoredSession, sets: readonly StoredSet[] = []): string {
+export function dayOfSession(session: StoredSession, sets: readonly SetHead[] = []): string {
   const lastEnd = sets
     .map(({ endedAt }) => endedAt)
     .sort()
@@ -27,19 +27,19 @@ export function dayOfSession(session: StoredSession, sets: readonly StoredSet[] 
 }
 
 /** Heaviest side first, and then the side with fewer reps, so a pair never reads as more. */
-const byEffort = (a: StoredSet, b: StoredSet): number =>
+const byEffort = (a: SetHead, b: SetHead): number =>
   (b.weightLbs ?? 0) - (a.weightLbs ?? 0) || rowOrLoggedReps(a) - rowOrLoggedReps(b);
 
 /** One row for each working set of one lift, however many units it was done on. */
-function effortsOf(rows: readonly StoredSet[], coupling: Parameters<typeof asBarEfforts>[1]) {
+function effortsOf(rows: readonly SetHead[], coupling: Parameters<typeof asBarEfforts>[1]) {
   const done = rows.filter((set) => rowOrLoggedReps(set) > 0);
   const { sets } = asBarEfforts(done, coupling);
   const merged = new Set(sets.map(effortKeyOf));
   // Half of a bar's set: it was done, and what the whole bar held is not known.
   const halves = done
     .filter((set) => readsAsBarRow(set, coupling) && !merged.has(effortKeyOf(set)))
-    .map(({ weightLbs: _half, ...set }): StoredSet => set);
-  const byKey = new Map<string, StoredSet[]>();
+    .map(({ weightLbs: _half, ...set }): SetHead => set);
+  const byKey = new Map<string, SetHead[]>();
   for (const set of selectReportedWorkingSets([...sets, ...halves])) {
     byKey.set(effortKeyOf(set), [...(byKey.get(effortKeyOf(set)) ?? []), set]);
   }
@@ -48,41 +48,48 @@ function effortsOf(rows: readonly StoredSet[], coupling: Parameters<typeof asBar
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
-/** "4 or more" is not a number of reps left, so it reads as not known. */
-async function repsLeft({ store }: Reads, set: StoredSet): Promise<number | null> {
-  const said = set.statedRir ?? (await store.getReportedRir(set.id));
-  return typeof said === 'number' ? said : null;
+/** One row for each working set of one lift, in the order done. */
+export async function effortsFor(
+  reads: Reads,
+  exerciseId: string,
+  rows: readonly SetHead[],
+): Promise<SetHead[]> {
+  const coupling = await reads.coupling(exerciseId);
+  return effortsOf(await withNeededReps(reads, rows, coupling), coupling);
 }
 
 /** One lift's working sets, in the order done. */
 export async function doneSetsOf(
   reads: Reads,
   exerciseId: string,
-  rows: readonly StoredSet[],
+  rows: readonly SetHead[],
 ): Promise<DoneSet[]> {
-  const efforts = effortsOf(rows, await reads.coupling(exerciseId));
-  const sets = efforts.map(setOf(reads, exerciseId));
-  return withRepsLeft(reads, sets, efforts);
+  const efforts = await effortsFor(reads, exerciseId, rows);
+  const left = await repsLeftOf(reads, efforts);
+  return efforts.map(setOf(reads, exerciseId, left));
 }
 
-const setOf = ({ exercises }: Reads, exerciseId: string) => {
+type RepsLeft = (set: SetHead) => number | null;
+const NOT_ASKED: RepsLeft = () => null;
+
+/** One read for all of `efforts`. "4 or more" is not a number of reps left, so it is not known. */
+async function repsLeftOf({ store }: Reads, efforts: readonly SetHead[]): Promise<RepsLeft> {
+  const unsaid = efforts.filter(({ statedRir }) => statedRir === undefined).map(({ id }) => id);
+  const reported = await store.getReportedRirs(unsaid);
+  return ({ id, statedRir }) => {
+    const said = statedRir ?? reported.get(id);
+    return typeof said === 'number' ? said : null;
+  };
+}
+
+const setOf = ({ exercises }: Reads, exerciseId: string, repsLeft: RepsLeft) => {
   const exercise = exercises.getById(exerciseId);
-  return (set: StoredSet): DoneSet => ({
+  return (set: SetHead): DoneSet => ({
     reps: rowOrLoggedReps(set),
     load: doneLoad(set, exercise),
-    repsLeft: null,
+    repsLeft: repsLeft(set),
   });
 };
-
-/** What the lifter said is asked for one set at a time, so only for sets that will be shown. */
-const withRepsLeft = (
-  reads: Reads,
-  sets: readonly DoneSet[],
-  efforts: readonly StoredSet[],
-): Promise<DoneSet[]> =>
-  Promise.all(
-    sets.map(async (set, i) => ({ ...set, repsLeft: await repsLeft(reads, efforts[i]!) })),
-  );
 
 /** The heaviest set, and of those the one with most reps. Null when loads cannot be compared. */
 export function topSet(sets: readonly DoneSet[]): DoneSet | null {
@@ -101,30 +108,32 @@ export async function readLiftDays(
   isShown: (day: LiftDay, newer: readonly LiftDay[]) => boolean = () => true,
 ): Promise<LiftDay[]> {
   const coupling = await reads.coupling(exerciseId);
-  const efforts = new Map<string, StoredSet[]>();
+  const efforts = new Map<string, SetHead[]>();
   const found = [...(await rowsByDay(reads, exerciseId))]
     .sort(([a], [b]) => a.localeCompare(b))
     .flatMap(([on, rows]): LiftDay[] => {
       const done = effortsOf(rows, coupling);
       if (done.length === 0) return [];
       efforts.set(on, done);
-      const sets = done.map(setOf(reads, exerciseId));
+      const sets = done.map(setOf(reads, exerciseId, NOT_ASKED));
       const easy = rows.some(({ sessionId }) => isEasy(sessionId, on));
       return [{ on, sets, top: topSet(sets), isEasy: easy, isRecord: false }];
     });
   const judged = withRecords(found, await restarts(reads, exerciseId));
   const shown = judged.filter((day, i) => isShown(day, judged.slice(i + 1)));
-  return Promise.all(
-    shown.map(async (day) => {
-      const sets = await withRepsLeft(reads, day.sets, efforts.get(day.on)!);
-      return { ...day, sets, top: topSet(sets) };
-    }),
+  const left = await repsLeftOf(
+    reads,
+    shown.flatMap(({ on }) => efforts.get(on)!),
   );
+  return shown.map((day) => {
+    const sets = efforts.get(day.on)!.map(setOf(reads, exerciseId, left));
+    return { ...day, sets, top: topSet(sets) };
+  });
 }
 
-async function rowsByDay(reads: Reads, exerciseId: string): Promise<Map<string, StoredSet[]>> {
+async function rowsByDay(reads: Reads, exerciseId: string): Promise<Map<string, SetHead[]>> {
   const sessions = await reads.trainingSessions();
-  const byDay = new Map<string, StoredSet[]>();
+  const byDay = new Map<string, SetHead[]>();
   for (const set of await reads.liftSets(exerciseId)) {
     const session = sessions.get(set.sessionId);
     if (session === undefined) continue;

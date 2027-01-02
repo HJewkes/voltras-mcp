@@ -26,7 +26,7 @@ import {
   type StoredWeek,
 } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
-import { pastWorkout, withUnplanned } from './workouts.js';
+import { countSets, pastWorkout, withUnplanned } from './workouts.js';
 
 const NONE = { kind: 'none' } as const;
 
@@ -87,15 +87,11 @@ export function bestOf(tops: readonly DoneSet[]): DoneSet | null {
 export async function attendanceOf(reads: Reads, days: readonly StoredDay[]): Promise<Attendance> {
   const planned = days.filter(({ status, rows }) => status !== 'skipped' && rows.length > 0);
   const done = planned.filter(({ sessions }) => sessions.length > 0);
-  const workouts = await Promise.all(
-    done.map(({ template, on, sessions }) =>
-      pastWorkout(reads, { on: on ?? '', name: template.name, sessions }, () => false),
-    ),
-  );
+  const sets = await Promise.all(done.map(({ sessions }) => countSets(reads, sessions)));
   return {
     done: done.length,
     planned: planned.length,
-    sets: workouts.reduce((sum, { sets }) => sum + sets, 0),
+    sets: sets.reduce((sum, n) => sum + n, 0),
   };
 }
 

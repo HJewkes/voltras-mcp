@@ -25,6 +25,7 @@ import {
   readBreaks,
   readDatedBlocks,
   readDay,
+  readDone,
   readEasy,
   type DatedBlock,
   type StoredDay,
@@ -32,7 +33,7 @@ import {
 } from './plan.js';
 import { freeDaysFor, readWeeks } from './program.js';
 import type { Reads } from './reads.js';
-import { pastWorkout, withUnplanned } from './workouts.js';
+import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
 const RECENT_DAYS = 84;
 
@@ -142,21 +143,20 @@ async function lastTimeOf(
   isEasy: IsEasy,
 ): Promise<PastWorkout | null> {
   const { store } = reads;
-  let latest: StoredDay | null = null;
+  let latest: DoneWorkout | null = null;
   for (const other of await store.getTrainingBlocksForProgram(block.programId)) {
     for (const week of await store.getTrainingWeeksForBlock(other.id)) {
-      for (const one of await store.getWorkoutTemplatesForWeek(week.id)) {
-        if (one.id === template.id || nameKey(one.name) !== nameKey(template.name)) continue;
-        const day = await readDay(reads, { template: one, block: other }, null);
-        if (day.on === null || day.on >= reads.today) continue;
-        if (latest === null || day.on > latest.on!) latest = day;
+      for (const { id, name } of await store.getWorkoutTemplatesForWeek(week.id)) {
+        if (id === template.id || nameKey(name) !== nameKey(template.name)) continue;
+        const done = await readDone(reads, id);
+        if (done === null || done.on >= reads.today) continue;
+        if (latest === null || done.on > latest.on) latest = { ...done, name };
       }
     }
   }
   if (latest === null) return null;
-  const on = latest.on!;
-  const sessions = await withUnplanned(reads, latest.sessions, on);
-  return pastWorkout(reads, { on, name: latest.template.name, sessions }, isEasy);
+  const sessions = await withUnplanned(reads, latest.sessions, latest.on);
+  return pastWorkout(reads, { ...latest, sessions }, isEasy);
 }
 
 /** Today's planned sets, and the week's done sets with today's still to come. */

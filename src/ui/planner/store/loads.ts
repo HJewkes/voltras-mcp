@@ -7,7 +7,7 @@ import type { Exercise } from '../../../exercises/exercise-service.js';
 import { defaultLoadBasis } from '../../../exercises/load-basis.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import { isLoggedSet } from '../../../store/rep-count.js';
-import type { StoredPlannedExercise, StoredSet } from '../../../store/types.js';
+import type { SetHead, StoredPlannedExercise } from '../../../store/types.js';
 import { DEFAULT_STEP_LBS } from '../../../voice/weight-command.js';
 import type { PlanLoad, ReadAs, ReadLbs } from '../types.js';
 
@@ -46,7 +46,7 @@ export function plannedLoad(
 }
 
 /** What a set's load counts. Two units' rows on one bar are already one effort here. */
-export function doneLoad(set: StoredSet, exercise: Exercise | undefined): ReadLbs | null {
+export function doneLoad(set: SetHead, exercise: Exercise | undefined): ReadLbs | null {
   if (set.weightLbs === undefined) return null;
   const lbs = set.weightLbs;
   if (!isLoggedSet(set)) return { lbs, ...(set.coupling === 'rigid' ? BAR_TOTAL : EACH_UNIT) };

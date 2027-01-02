@@ -4,10 +4,10 @@
 
 import { groupExerciseIds } from '../../../dashboard/read-models/session-summary.js';
 import { isFreeWeightsSession } from '../../../dashboard/read-models/session-free-weights.js';
-import type { StoredSession, StoredSet } from '../../../store/types.js';
+import type { StoredSession, SetHead } from '../../../store/types.js';
 import type { PastWorkout } from '../types.js';
 import { minutesOf } from './dress.js';
-import { dayOfSession, doneSetsOf, type IsEasy } from './lift-days.js';
+import { dayOfSession, doneSetsOf, effortsFor, type IsEasy } from './lift-days.js';
 import { liftOf, type Reads } from './reads.js';
 
 export interface DoneWorkout {
@@ -35,24 +35,33 @@ export async function withUnplanned(
   return [...sessions, ...added].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 }
 
+/** Each lift of one workout with its own rows, the first one done first. */
+async function rowsByLift(
+  reads: Reads,
+  sessions: readonly StoredSession[],
+): Promise<[string, SetHead[]][]> {
+  const stored = await Promise.all(sessions.map(({ id }) => reads.setsOfSession(id)));
+  const ids = new Set(sessions.flatMap(({ exerciseId }, i) => liftIds(stored[i]!, exerciseId)));
+  const rows = stored.flat();
+  return [...ids].map((id) => [id, rows.filter((set) => ownerOf(set, sessions) === id)]);
+}
+
+/** Working sets done in one workout. */
+export async function countSets(reads: Reads, sessions: readonly StoredSession[]): Promise<number> {
+  const lifts = await rowsByLift(reads, sessions);
+  const efforts = await Promise.all(lifts.map(([id, rows]) => effortsFor(reads, id, rows)));
+  return efforts.flat().length;
+}
+
 export async function pastWorkout(
   reads: Reads,
   { on, name, sessions }: DoneWorkout,
   isEasy: IsEasy,
 ): Promise<PastWorkout> {
-  const stored = await Promise.all(sessions.map(({ id }) => reads.setsOfSession(id)));
-  const rows = stored.flat().filter(({ lifter }) => lifter === undefined);
-  const ids = [
-    ...new Set(sessions.flatMap(({ exerciseId }, i) => liftIds(stored[i]!, exerciseId))),
-  ];
   const lifts = await Promise.all(
-    ids.map(async (id) => ({
+    (await rowsByLift(reads, sessions)).map(async ([id, rows]) => ({
       lift: liftOf(reads, id),
-      sets: await doneSetsOf(
-        reads,
-        id,
-        rows.filter((set) => ownerOf(set, sessions) === id),
-      ),
+      sets: await doneSetsOf(reads, id, rows),
     })),
   );
   const done = lifts.filter(({ sets }) => sets.length > 0);
@@ -68,10 +77,10 @@ export async function pastWorkout(
   };
 }
 
-const liftIds = (sets: readonly StoredSet[], own: string | undefined): string[] =>
+const liftIds = (sets: readonly SetHead[], own: string | undefined): string[] =>
   groupExerciseIds(sets, own).filter((id) => id !== null);
 
 /** The lift a set was of: its own, else the one its session was started for. */
-function ownerOf(set: StoredSet, sessions: readonly StoredSession[]): string | undefined {
+function ownerOf(set: SetHead, sessions: readonly StoredSession[]): string | undefined {
   return set.exerciseId ?? sessions.find(({ id }) => id === set.sessionId)?.exerciseId;
 }

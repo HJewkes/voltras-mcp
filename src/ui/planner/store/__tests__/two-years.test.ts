@@ -1,5 +1,6 @@
-// How long each page takes to read on two made-up years (VW-1298): 104 weeks, four days a week, six
-// lifts a day, with every rep stored. It fails only on a read far slower than measured.
+// What each page reads on two made-up years (VW-1298): 104 weeks, four days a week, six lifts a day,
+// with every rep stored. It holds a page to a number of reads and never to a time, which would say
+// more about the machine. The time is printed, for whoever wants it.
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -22,7 +23,6 @@ const NOW = new Date('2026-10-14T15:00:00.000Z');
 const LIFTS = [CHEST_PRESS, ROW, SQUAT, SHOULDER_PRESS, LAT_PULLDOWN, BICEP_CURL];
 const WEEKS = 104;
 const BLOCK_WEEKS = 6;
-const SLOWEST_MS = 5_000;
 
 const TWO_YEARS: Persona = {
   id: 'two-years',
@@ -62,22 +62,57 @@ async function sayWhatLoadsCount(blockId: string): Promise<void> {
   }
 }
 
-const PAGES: readonly PlannerQuery[] = [
-  { page: 'today' },
-  { page: 'program' },
-  { page: 'block', blockId: 'two-years-block-18' },
-  { page: 'block', blockId: 'two-years-block-10' },
-  { page: 'workout', dayId: 'two-years-week-104-workout-1' },
+/** Every read a page may make, and how many lifts' or workouts' sets are among them. */
+const PAGES: readonly [PlannerQuery, { reads: number; setReads: number }][] = [
+  [{ page: 'today' }, { reads: 800, setReads: 10 }],
+  [{ page: 'program' }, { reads: 50, setReads: 0 }],
+  [
+    { page: 'block', blockId: 'two-years-block-18' },
+    { reads: 150, setReads: 10 },
+  ],
+  [
+    { page: 'block', blockId: 'two-years-block-10' },
+    { reads: 350, setReads: 35 },
+  ],
+  [
+    { page: 'workout', dayId: 'two-years-week-104-workout-1' },
+    { reads: 250, setReads: 10 },
+  ],
 ];
 
+/** The store's reads that bring every rep of a set with them. */
+const WITH_REPS = ['getSet', 'getSetsForSession', 'getSetsForExercise', 'getSetsInBilateralGroup'];
+
+function counted(): { store: SessionStore; asked: string[] } {
+  const asked: string[] = [];
+  const handler: ProxyHandler<SessionStore> = {
+    get(target, name) {
+      const found: unknown = Reflect.get(target, name);
+      if (typeof found !== 'function') return found;
+      return (...args: unknown[]): unknown => {
+        asked.push(String(name));
+        return found.apply(target, args);
+      };
+    },
+  };
+  return { store: new Proxy(store, handler), asked };
+}
+
 describe('two years of training', () => {
-  it.each(PAGES)('reads $page $blockId', async (query) => {
-    const source = createStoreSource({ store, exercises, now: () => NOW });
+  it.each(PAGES)('%j reads no reps and only what it shows', async (query, most) => {
+    const { store: watched, asked } = counted();
+    const source = createStoreSource({ store: watched, exercises, now: () => NOW });
     const startedAt = performance.now();
     const { kind } = await source.read(query);
     const tookMs = Math.round(performance.now() - startedAt);
-    console.info(`${JSON.stringify(query)}: ${tookMs} ms`);
+    const setReads = asked.filter((name) => name === 'listSetHeads').length;
+    console.info(
+      `${JSON.stringify(query)}: ${asked.length} reads, ${setReads} of sets, ${tookMs} ms`,
+    );
+
     expect(kind).toBe('found');
-    expect(tookMs).toBeLessThan(SLOWEST_MS);
+    expect(asked.filter((name) => WITH_REPS.includes(name))).toEqual([]);
+    expect(setReads).toBeLessThanOrEqual(most.setReads);
+    expect(asked.length).toBeLessThanOrEqual(most.reads);
   });
 });

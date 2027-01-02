@@ -15,7 +15,7 @@ import type {
   SinceLast,
   WeekKind,
 } from '../types.js';
-import { doneSetsOf } from './lift-days.js';
+import { effortsFor } from './lift-days.js';
 import { plannedLoad } from './loads.js';
 import type { BreakOn, DatedBlock, StoredDay, StoredWeek } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
@@ -68,7 +68,7 @@ async function sinceLast(
   const byLbs = last?.previous && loadChange(row, units, last.previous.sets);
   if (last === null || byLbs == null) return { kind: 'not_known' };
   if (byLbs !== 0) return { kind: 'load', byLbs };
-  const by = row.targetSets - (await doneSetsOf(reads, row.exerciseId, last.rows)).length;
+  const by = row.targetSets - (await effortsFor(reads, row.exerciseId, last.rows)).length;
   return by === 0 ? { kind: 'same' } : { kind: 'sets', by };
 }
 

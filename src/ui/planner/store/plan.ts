@@ -129,8 +129,7 @@ export async function readDay(
   const sessions = await sessionsFor(reads, template.id);
   const plannedOn = weekStartsOn === null ? null : dateOf(template, weekStartsOn, at);
   const first = sessions[0];
-  const on =
-    first === undefined ? plannedOn : dayOfSession(first, await reads.setsOfSession(first.id));
+  const on = first === undefined ? plannedOn : await dayDone(reads, first);
   const isOpen = on === reads.today && sessions.some(({ endedAt }) => endedAt === undefined);
   const isToday = first === undefined ? on === reads.today : isOpen;
   return {
@@ -143,6 +142,20 @@ export async function readDay(
     sessions,
   };
 }
+
+/** What was done for a planned workout, without its plan rows. Null: nothing was. */
+export async function readDone(
+  reads: Reads,
+  templateId: string,
+): Promise<{ on: string; sessions: StoredSession[] } | null> {
+  const sessions = await sessionsFor(reads, templateId);
+  const [first] = sessions;
+  return first === undefined ? null : { on: await dayDone(reads, first), sessions };
+}
+
+/** A session's sets say its day only when it was never ended. */
+const dayDone = async (reads: Reads, session: StoredSession): Promise<string> =>
+  dayOfSession(session, session.endedAt ? [] : await reads.setsOfSession(session.id));
 
 async function sessionsFor(reads: Reads, templateId: string): Promise<StoredSession[]> {
   const links = await reads.store.getAssignmentsForTemplate(templateId);
