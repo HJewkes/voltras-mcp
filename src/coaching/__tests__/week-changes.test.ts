@@ -528,6 +528,40 @@ describe('an easy week', () => {
     expect(changes).toMatchObject([{ kind: 'easy', scope: 'half_week' }]);
   });
 
+  describe('of half the week', () => {
+    const SHOULDER = 'cable-lateral-raise';
+    const calm = historyOf(SHOULDER, [
+      { on: WEEK_ONE, lbs: 50, reps: 10 },
+      { on: WEEK_TWO, lbs: 50, reps: 10 },
+    ]);
+    const askOn = (week: Split, answered: WeekInput['answered'] = []): WeekInput => {
+      const base = inputOf({ lifts: [...lifts, calm], split: week, answered });
+      const muscles = ['chest', 'biceps'].map(tired);
+      return { ...base, fatigue: { ...base.fatigue, muscles } };
+    };
+
+    it('holds every lift on its days, and no other', () => {
+      const onEasyDay = { Monday: [PRESS, CURL, SHOULDER], Thursday: [PRESS] };
+      const onHardDay = { Monday: [PRESS, CURL], Thursday: [SHOULDER] };
+
+      expect(brief(proposeWeekChanges(askOn(onEasyDay)))).toEqual(['easy']);
+      expect(brief(proposeWeekChanges(askOn(onHardDay)))).toEqual([
+        'easy',
+        `${SHOULDER} 55 each_unit`,
+      ]);
+    });
+
+    it('lets the rested lifts go on once it is turned down', () => {
+      const week = { Monday: [PRESS, CURL, SHOULDER], Thursday: [PRESS] };
+      const [easy] = proposeWeekChanges(askOn(week)).changes;
+      const answered = [{ key: easy!.key, response: 'declined' as const }];
+
+      expect(brief(proposeWeekChanges(askOn(week, answered)))).toEqual([
+        `${SHOULDER} 55 each_unit`,
+      ]);
+    });
+  });
+
   it('is not offered during a return, when light weeks are planned', () => {
     const base = withTired('chest');
     const fatigue = { ...base.fatigue, reEntryActive: true };

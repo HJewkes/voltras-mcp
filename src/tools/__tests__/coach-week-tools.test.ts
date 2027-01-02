@@ -1,6 +1,6 @@
 // Next week's changes, offered and answered one by one (VW-1300). Every row is made up.
 //
-// PLANNED BREAK: drop the `basedOn` check in `refusalOf`. "is refused as out of date" must fail.
+// PLANNED BREAK: drop the `basedOn` check in `refusalOf` (coach-week-answer.ts). "is refused as out of date" must fail.
 
 import { setCatalog } from '@voltras/workout-analytics';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,8 +13,10 @@ import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
 import type { ServerState } from '../../state/server-state.js';
 import type { OfferedChange, WeekReview } from '../coach-week-review.js';
+import { restoreDay, settleWeek } from '../coach-week-answer.js';
 import { registerCoachWeekTools } from '../coach-week-tools.js';
 import { findNextWorkout } from '../plan-tools.js';
+import { deloadSessionRecorder } from './fixtures/deload-sessions.js';
 import { confirmCard, liftedOn, storeOnlyState } from './coach-store.js';
 
 const PRESS = 'cable-chest-press';
@@ -461,6 +463,153 @@ describe('a missed day', () => {
     expect(await findNextWorkout(state)).toMatchObject({ template: { id: 'w3-Monday' } });
     expect(await wholePlan()).toEqual(before);
     expect((await review()).attendance).toEqual({ planned: 2, done: 0 });
+  });
+});
+
+const shownOf = ({ changes }: WeekReview) =>
+  changes
+    .filter((one) => one.answer === null)
+    .map(({ change: { key, basedOn } }) => ({ key, basedOn }));
+
+/** Both lifts falling three sessions running, and sharp pain on the press. */
+async function tiredAndHurt(): Promise<WeekReview> {
+  await planBlock();
+  const now = new Date(`${SUNDAY_OF_WEEK_TWO}T20:00:00.000Z`);
+  const { recordWeekly } = deloadSessionRecorder(store, now);
+  const sessions = [
+    (await recordWeekly([10, 7, 4], PRESS)).at(-1)!,
+    (await recordWeekly([10, 7, 4], CURL)).at(-1)!,
+  ];
+  for (const [at, weekday] of ['Monday', 'Thursday'].entries()) {
+    await store.putProgramAssignmentIfAbsent({
+      id: `link-${weekday}`,
+      sessionId: sessions[at]!,
+      workoutTemplateId: dayId(2, weekday),
+      assignedAt: '2026-03-14T15:00:00.000Z',
+    });
+  }
+  setToday(SUNDAY_OF_WEEK_TWO);
+  const sharp = { kind: 'joint', sharp: true, exerciseId: PRESS };
+  return review({ reports: [sharp], gear: { units: 1 }, avoid: [] });
+}
+
+describe('settling the week', () => {
+  it('says yes to what is left, and keeps a no already given', async () => {
+    await twoGoodWeeks();
+    await answer(offerFor(await review(), CURL), 'declined');
+    const shown = await review();
+
+    const result = await settleWeek(state, { week: 2, offers: shownOf(shown) });
+
+    expect(result).toMatchObject({ outcome: 'done', review: { isSettled: true } });
+    expect((await rowIn(3, 'Monday')).targetWeightLbs).toBe(55);
+    expect((await rowIn(3, 'Thursday')).targetWeightLbs).toBe(50);
+  });
+
+  it('makes the lift swapped in for a sore one lighter too, in the same answer', async () => {
+    const { change } = offerFor(await tiredAndHurt(), PRESS);
+    if (change.kind !== 'swap') throw new Error('expected a swap');
+    await liftedOn(store, '2026-03-13', [{ exerciseId: change.to, lbs: [60] }]);
+    const shown = await review();
+    // The rules list the easy week first.
+    expect(shown.changes.map((one) => one.change.kind)).toEqual(['easy', 'swap']);
+    expect(offerFor(shown, PRESS).change).toMatchObject({ load: { kind: 'known', lbs: 60 } });
+
+    const result = await settleWeek(state, { week: 2, offers: shownOf(shown) });
+
+    expect(result).toMatchObject({ outcome: 'done', review: { isSettled: true } });
+    expect(await rowIn(3, 'Monday')).toMatchObject({
+      exerciseId: change.to,
+      targetSets: 1,
+      targetRepsLow: 4,
+      targetRepsHigh: 5,
+      targetWeightLbs: 30,
+    });
+    expect(await rowIn(3, 'Thursday')).toMatchObject({ targetSets: 3, targetWeightLbs: 50 });
+    expect(await answers()).toHaveLength(2);
+  });
+
+  it.each<[string, (shown: WeekReview) => Promise<{ key: string; basedOn: string }[]>]>([
+    [
+      'an offer was edited since',
+      async (shown) => {
+        await store.patchPlannedExercise('w3-Monday/row', (row) => ({ ...row, targetSets: 4 }));
+        return shownOf(shown);
+      },
+    ],
+    ['an offer was not shown', async (shown) => shownOf(shown).slice(1)],
+  ])('writes nothing when %s', async (_why, offersFrom) => {
+    await twoGoodWeeks();
+    const offers = await offersFrom(await review());
+    const before = await wholePlan();
+
+    const result = await settleWeek(state, { week: 2, offers });
+
+    expect(result).toMatchObject({ outcome: 'refused', why: { code: 'change_out_of_date' } });
+    expect(await wholePlan()).toEqual(before);
+    expect(await answers()).toEqual([]);
+  });
+
+  it('writes nothing when the last change fails', async () => {
+    await twoGoodWeeks();
+    const offers = shownOf(await review());
+    const before = await wholePlan();
+    const real = SqliteSessionStore.prototype.putAdvisoryDecision;
+    let calls = 0;
+    const spy = vi.spyOn(SqliteSessionStore.prototype, 'putAdvisoryDecision');
+    spy.mockImplementation(async function (this: SqliteSessionStore, input) {
+      calls += 1;
+      if (calls === 2) throw new Error('disk full');
+      return real.call(this, input);
+    });
+
+    await expect(settleWeek(state, { week: 2, offers })).rejects.toThrow('disk full');
+
+    expect(await wholePlan()).toEqual(before);
+    expect(await answers()).toEqual([]);
+  });
+});
+
+describe('bringing a day back', () => {
+  it('puts a moved day back where the plan had it, and offers it again', async () => {
+    await missedMonday('2026-03-13');
+    await trained('2026-03-12', 2, 'Thursday', CURL);
+    const before = await wholePlan();
+    const [offer] = (await review()).changes;
+    await answer(offer!, 'accepted');
+
+    const result = await restoreDay(state, { dayId: 'w2-Monday' });
+
+    expect(result.outcome).toBe('done');
+    expect(await wholePlan()).toEqual(before);
+    expect(shownOf(result.review!)).toEqual(shownOf({ ...result.review!, changes: [offer!] }));
+  });
+
+  it('puts a skipped day back in line', async () => {
+    await missedMonday('2026-03-15');
+    await liftedOn(store, '2026-03-15', [{ exerciseId: CURL, lbs: [50] }]);
+    const drop = (await review()).changes.find(({ change }) => change.kind === 'drop_day');
+    await answer(drop!, 'accepted');
+    expect(await findNextWorkout(state)).toMatchObject({ template: { id: 'w2-Thursday' } });
+
+    expect((await restoreDay(state, { dayId: 'w2-Monday' })).outcome).toBe('done');
+
+    expect(await findNextWorkout(state)).toMatchObject({ template: { id: 'w2-Monday' } });
+  });
+
+  it('refuses a day that was not moved, was trained since, or whose place is taken', async () => {
+    await missedMonday('2026-03-13');
+    await trained('2026-03-12', 2, 'Thursday', CURL);
+    const back = () => restoreDay(state, { dayId: 'w2-Monday' });
+    expect(await back()).toMatchObject({ why: { code: 'nothing_to_restore' } });
+    await answer((await review()).changes[0]!, 'accepted');
+    const other = (await store.getWorkoutTemplate('w2-Thursday'))!;
+
+    await store.putWorkoutTemplate({ ...other, dayLabel: 'Monday' });
+    expect(await back()).toMatchObject({ outcome: 'refused', why: { code: 'day_taken' } });
+    await store.putWorkoutTemplate(other);
+    await trained('2026-03-13', 2, 'Monday', PRESS);
+    expect(await back()).toMatchObject({ outcome: 'refused', why: { code: 'already_done' } });
   });
 });
 

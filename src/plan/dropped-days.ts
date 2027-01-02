@@ -18,7 +18,8 @@ export async function droppedDayIds(
   return new Set(
     accepted.flatMap(({ verdict, inputs }) => {
       const { dayId } = (inputs.change ?? {}) as { dayId?: unknown };
-      return verdict === 'drop_day' && typeof dayId === 'string' ? [dayId] : [];
+      const isDropped = verdict === 'drop_day' && inputs.restoredAt === undefined;
+      return isDropped && typeof dayId === 'string' ? [dayId] : [];
     }),
   );
 }

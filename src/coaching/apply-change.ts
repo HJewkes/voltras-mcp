@@ -7,6 +7,7 @@ import { COMMITMENT_WEEKDAYS } from '../schemas/accountability.js';
 import { daysBetween } from '../analytics/re-entry.js';
 import type { Tier } from '../profile/tier.js';
 import { repsInReserve } from './dose.js';
+import { easedRows, type EasyOffer } from './easy-days.js';
 import { COACH_NUMBERS } from './numbers.js';
 import { setDown } from './starting-load.js';
 import type {
@@ -18,9 +19,18 @@ import type {
   Weekday,
 } from './types.js';
 import type { ChangeOf } from './week-context.js';
-import { musclesOf } from './week-days.js';
 
-export function applyChange(week: PlannedWeek, change: WeekChange, tier: Tier): PlannedWeek {
+export interface ApplyContext {
+  readonly tier: Tier;
+  /** An easier stretch this week has already had. A lift swapped in later gets lighter too. */
+  readonly alreadyEasy?: EasyOffer | null;
+}
+
+export function applyChange(
+  week: PlannedWeek,
+  change: WeekChange,
+  { tier, alreadyEasy = null }: ApplyContext,
+): PlannedWeek {
   switch (change.kind) {
     case 'load':
       return editLifts(week, (row) =>
@@ -29,11 +39,7 @@ export function applyChange(week: PlannedWeek, change: WeekChange, tier: Tier): 
           : row,
       );
     case 'swap':
-      return editLifts(week, (row) =>
-        row.exerciseId === change.from
-          ? { ...row, exerciseId: change.to, ...opening(change.load) }
-          : row,
-      );
+      return swapLift(week, change, alreadyEasy);
     case 'reps':
     case 'sets':
       return editCount(week, change);
@@ -70,6 +76,19 @@ function opening(load: StartingLoad): Partial<PlannedLift> {
   return load.kind === 'find_it' ? { weight: null, rir: load.topSetRir } : { weight: null };
 }
 
+function swapLift(
+  week: PlannedWeek,
+  { from, to, load }: ChangeOf<'swap'>,
+  easy: EasyOffer | null,
+): PlannedWeek {
+  const eased = new Set(easy === null ? [] : easedRows(week, easy).map(({ row }) => row.rowId));
+  return editLifts(week, (row) => {
+    if (row.exerciseId !== from) return row;
+    const next = { ...row, exerciseId: to, ...opening(load) };
+    return eased.has(row.rowId) ? { ...next, weight: lighter(next.weight) } : next;
+  });
+}
+
 /** One row only: the day may hold the lift twice, and the offer was made on one of them. */
 function editCount(week: PlannedWeek, change: ChangeOf<'reps' | 'sets'>): PlannedWeek {
   const countOf = (row: PlannedLift): number | null =>
@@ -93,42 +112,30 @@ function weekdayOn({ startsOn }: PlannedWeek, date: string): Weekday {
 
 // --- easier days ---
 
-const isTired = ({ muscles }: ChangeOf<'easy'>, exerciseId: string): boolean =>
-  musclesOf(exerciseId).some((muscle) => muscles.includes(muscle));
-
-/**
- * The tired muscles' lifts get easier on the first day that trains them, on the first half of those
- * days, or on all of them. Every other lift keeps its own offer.
- */
 function ease(week: PlannedWeek, change: ChangeOf<'easy'>, tier: Tier): PlannedWeek {
-  const orderOf = ({ weekday }: PlannedDay): number =>
-    weekday === null ? COMMITMENT_WEEKDAYS.length : COMMITMENT_WEEKDAYS.indexOf(weekday);
-  const training = week.days
-    .filter(({ lifts }) => lifts.some(({ exerciseId }) => isTired(change, exerciseId)))
-    .sort((a, b) => orderOf(a) - orderOf(b));
-  const count = { session: 1, half_week: Math.ceil(training.length / 2), week: training.length };
-  const eased = new Set(training.slice(0, count[change.scope]).map(({ dayId }) => dayId));
-  return editLifts(week, (row, { dayId }) =>
-    eased.has(dayId) && isTired(change, row.exerciseId) ? easier(row, tier) : row,
-  );
+  const eased = new Set(easedRows(week, change).map(({ row }) => row.rowId));
+  return editLifts(week, (row) => (eased.has(row.rowId) ? easier(row, tier) : row));
 }
 
 const share = (count: number, kept: number): number => Math.max(1, Math.floor(count * kept));
 
 /** A weight that never said what it counts stays as it is: half of it could be a wrong load. */
-function easier(row: PlannedLift, tier: Tier): PlannedLift {
-  const { sets, reps, load } = COACH_NUMBERS.easyWeekShare.value;
-  const { repsLow, repsHigh, weight } = row;
+function lighter(weight: PlannedLift['weight']): PlannedLift['weight'] {
   const scale = weight?.scale ?? null;
+  if (weight === null || scale === null) return weight;
+  const half = setDown(weight.lbs * COACH_NUMBERS.easyWeekShare.value.load, scale);
+  return { lbs: Math.min(weight.lbs, half), scale };
+}
+
+function easier(row: PlannedLift, tier: Tier): PlannedLift {
+  const { sets, reps } = COACH_NUMBERS.easyWeekShare.value;
+  const { repsLow, repsHigh } = row;
   return {
     ...row,
     sets: share(row.sets, sets),
     repsLow: repsLow === null ? null : share(repsLow, reps),
     repsHigh: repsHigh === null ? null : share(repsHigh, reps),
     rir: repsInReserve(tier, 1, 2) ?? row.rir,
-    weight:
-      weight === null || scale === null
-        ? weight
-        : { lbs: Math.min(weight.lbs, setDown(weight.lbs * load, scale)), scale },
+    weight: lighter(row.weight),
   };
 }

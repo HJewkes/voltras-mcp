@@ -4,6 +4,7 @@
 // new plan and could offer a second change on the same lift. `isSpent` holds those back: a lift gets
 // one change a week, a muscle one added set, and a week is eased once.
 
+import { liftsHeldByEasy } from '../coaching/easy-days.js';
 import type { ServerState } from '../state/server-state.js';
 import type { StoredAdvisoryDecision } from '../store/types.js';
 import { COACH_CATALOG, freeWeightOf } from '../coaching/pick-lifts.js';
@@ -76,16 +77,13 @@ export async function readWeekReview(state: ServerState): Promise<ReviewRead | n
     .filter(({ inputs }) => inputs.blockId === block.id && inputs.week === input.finished)
     .reverse()
     .flatMap(answeredChange);
-  const accepted = answered.filter(({ answer }) => answer === 'accepted');
+  const accepted = answered.flatMap(({ answer, change }) =>
+    answer === 'accepted' ? [change] : [],
+  );
+  const next = input.plan.find(({ index }) => index === input.finished + 1);
   const open = uniqueBy([...days.changes, ...offered.changes], ({ key }) => key)
     .filter(({ key }) => !input.answered.some((one) => one.key === key))
-    .filter(
-      (change) =>
-        !isSpent(
-          change,
-          accepted.map((one) => one.change),
-        ),
-    )
+    .filter((change) => !isSpent(change, accepted, next))
     .map((change) => offerOf(sealed(change), null));
   const week = input.plan.find(({ index }) => index === input.finished);
   const changes = [...answered, ...open];
@@ -103,10 +101,14 @@ export async function readWeekReview(state: ServerState): Promise<ReviewRead | n
 }
 
 /** The week a change edits: the one under way for a missed day, otherwise the one after `finished`. */
-export function weekOfChange({ input }: WeekRead, change: WeekChange): PlannedWeek | undefined {
+export function weekOfChange(
+  plan: readonly PlannedWeek[],
+  finished: number,
+  change: WeekChange,
+): PlannedWeek | undefined {
   return change.kind === 'move_day' || change.kind === 'drop_day'
-    ? input.plan.find(({ days }) => days.some(({ dayId }) => dayId === change.dayId))
-    : input.plan.find(({ index }) => index === input.finished + 1);
+    ? plan.find(({ days }) => days.some(({ dayId }) => dayId === change.dayId))
+    : plan.find(({ index }) => index === finished + 1);
 }
 
 const uniqueBy = <T>(items: readonly T[], keyOf: (item: T) => string): T[] => [
@@ -126,7 +128,11 @@ const liftsIn = (change: WeekChange): string[] => {
 };
 
 /** A swap is never held back: pain on a lift that was just raised still takes it out. */
-function isSpent(offer: WeekChange, accepted: readonly WeekChange[]): boolean {
+function isSpent(
+  offer: WeekChange,
+  accepted: readonly WeekChange[],
+  week: PlannedWeek | undefined,
+): boolean {
   if (offer.kind === 'easy') return accepted.some(({ kind }) => kind === 'easy');
   if (offer.kind !== 'load' && offer.kind !== 'reps' && offer.kind !== 'sets') return false;
   const muscles = musclesOf(offer.exerciseId);
@@ -137,7 +143,9 @@ function isSpent(offer: WeekChange, accepted: readonly WeekChange[]): boolean {
   return accepted.some(
     (change) =>
       liftsIn(change).includes(offer.exerciseId) ||
-      (change.kind === 'easy' && sharesMuscle(change.muscles)) ||
+      (change.kind === 'easy' &&
+        week !== undefined &&
+        liftsHeldByEasy(week, change).has(offer.exerciseId)) ||
       (addsSet(change) &&
         addsSet(offer) &&
         liftsIn(change).some((id) => sharesMuscle(musclesOf(id)))),
