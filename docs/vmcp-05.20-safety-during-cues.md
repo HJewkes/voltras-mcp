@@ -57,6 +57,22 @@ phrase only when all of these hold:
 
 It only adds stops. Anything that fired before this change still fires.
 
+### Two captures, so a line cannot cost a stop outside it
+
+One capture fed every tier at first, and each utterance carried the text of any line it
+overlapped. That lost stops that were heard before the exemption existed:
+
+- A line the mic never picked up left no utterance to carry its text, so the text stayed
+  and marked the next thing said. A later "stop" was dropped as echo if the line had held
+  the word, however long ago it was.
+- A "stop" said as a line ended shared its utterance with the line, and was dropped as
+  echo if the line had held the word.
+
+Now two captures run side by side. The clean one hears only what arrives while nothing is
+spoken, and feeds every tier, as before the exemption. The other follows an utterance
+across the start and end of a line and feeds the safety tier only. Both can hear the same
+"stop"; the second can only unload again, with a second event and answer.
+
 ### Mutes are paired by handle (VW-176)
 
 Two mutes overlap routinely: `cue-emitter` calls `speak()` without `interrupt`
@@ -152,8 +168,8 @@ Two other paths remain unfixed and are not in scope here:
   still be lost under backlog. Cue audio occupies queue slots that it previously
   did not; the eviction now prefers a muted-origin utterance (see above), which
   improves the odds but is not a guarantee.
-- An utterance already in flight when a cue starts is still flushed, so the
-  window still extends slightly backwards in time.
+- An utterance that begins before a cue and runs into it is now followed across the
+  start, for safety phrases only. The cue's own sound can still garble it.
 
 ## Measured
 

@@ -453,6 +453,83 @@ describe('VoiceListener — mic readiness', () => {
 // mid-cue twice and the cable stayed loaded both times
 // (RESULTS-2026-08-11-VMCP-05.01-deaf-window). Ducking is now safety-only, not
 // a discard.
+// A line the microphone never picked up leaves no utterance to carry its text. Kept, that text
+// would mark whatever is said next, however much later, as spoken over the line.
+describe('VoiceListener — after a line that made no utterance', () => {
+  async function playUnheardLine(h: Harness, line: string): Promise<void> {
+    await h.listener.start(resolveStartArgs({}));
+    const handle = h.listener.mute(line);
+    feedSegment(h, 0, 30);
+    await settle();
+    h.probs.length = 0;
+    h.listener.unmute(handle);
+  }
+
+  it('fires a later stop even when the line held the word', async () => {
+    const h = buildHarness();
+    await playUnheardLine(h, 'Slow reps, and stop one short.');
+    h.whisperTranscripts.push('stop');
+    feedSegment(h);
+    await settle();
+    expect(h.safety.map((e) => e.matchedPhrase)).toEqual(['stop']);
+    expect(h.whisper).toHaveBeenCalledTimes(1);
+  });
+
+  it('hears the wake phrase and weight commands again', async () => {
+    const h = buildHarness();
+    await playUnheardLine(h, 'Bar speed fading. Finish strong.');
+    h.whisperTranscripts.push('hey coach how was that', 'set it to 70');
+    feedSegment(h);
+    feedSegment(h);
+    await settle();
+    expect(h.voiceInput).toHaveLength(1);
+    expect(h.commands).toHaveLength(1);
+  });
+});
+
+describe('VoiceListener — a stop at the edge of a line', () => {
+  const LINE = 'Slow reps, and stop one short.';
+
+  it('fires on a stop said as the line ends, even when the line held the word', async () => {
+    const h = buildHarness();
+    await h.listener.start(resolveStartArgs({}));
+    const handle = h.listener.mute(LINE);
+    feedSegment(h, 8, 0);
+    await settle();
+    h.listener.unmute(handle);
+    h.whisperTranscripts.push('stop', 'and stop one short stop');
+    feedSegment(h);
+    await settle();
+    expect(h.safety.map((e) => e.transcript)).toEqual(['stop']);
+  });
+
+  it('fires on a stop that a line starts over', async () => {
+    const h = buildHarness();
+    await h.listener.start(resolveStartArgs({}));
+    feedSegment(h, 8, 0);
+    await settle();
+    const handle = h.listener.mute('Bar speed fading. Finish strong.');
+    h.whisperTranscripts.push('stop');
+    feedSegment(h, 1, 16);
+    await settle();
+    expect(h.safety).toHaveLength(1);
+    h.listener.unmute(handle);
+  });
+
+  it('keeps a weight command that a line starts over away from the units', async () => {
+    const h = buildHarness();
+    await h.listener.start(resolveStartArgs({}));
+    feedSegment(h, 8, 0);
+    await settle();
+    const handle = h.listener.mute('Bar speed fading. Finish strong.');
+    h.whisperTranscripts.push('set it to 70');
+    feedSegment(h, 1, 16);
+    await settle();
+    expect(h.commands).toHaveLength(0);
+    h.listener.unmute(handle);
+  });
+});
+
 describe('VoiceListener — ducking (safety exemption)', () => {
   const CUE = 'That rep was 15 percent slower. Reset.';
 

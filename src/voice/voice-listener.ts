@@ -15,8 +15,11 @@
 //     by a separate `drainTranscriptions` loop (single in-flight, FIFO, cap 5).
 //
 // TTS-ducking: `mute()`/`unmute()` (refcounted) duck the mic while the speaker
-// is live so we never act on what the TTS read aloud. Entering the muted state
-// discards any in-progress utterance. The mic stream stays warm. Each mute()
+// is live so we never act on what the TTS read aloud. The mic stream stays warm.
+// Two captures run side by side. The clean one hears only what arrives while
+// nothing is spoken, and feeds every tier. The other follows speech across a line
+// and feeds the safety tier only. So whatever a line does to the second, a "stop"
+// outside the line is heard as if the second were not there. Each mute()
 // returns a `MuteHandle` that its unmute() must pass back: two utterances can
 // overlap (a non-urgent cue does not interrupt a model `system.speak`), and
 // releasing the wrong one leaves the still-playing text out of the echo filter
@@ -337,12 +340,15 @@ export class VoiceListener {
   private startArgs: StartArgs | null = null;
   private audio: AudioSource | null = null;
   private vad: Vad | null = null;
+  /** Hears only what arrives while nothing is spoken, so a line cannot cost it a word. */
   private segmenter: SpeechSegmenter | null = null;
+  /** Hears everything. What overlaps a spoken line is routed for safety phrases only. */
+  private overSpeech: SpeechSegmenter | null = null;
   /** One entry per outstanding mute(), holding the text that mute is speaking. */
   private activeSpeech = new Map<MuteHandle, string | undefined>();
   private nextMuteId = 1;
-  /** Capture origin accumulating for the utterance the segmenter is building. */
-  private origin: CaptureOrigin = { muted: false, spokenTexts: [] };
+  /** The line that the utterance `overSpeech` is building overlaps, if any. */
+  private overlap: CaptureOrigin = { muted: false, spokenTexts: [] };
 
   /** Raw mic bytes not yet aligned into a full 512-sample frame. */
   private frameAccum: Buffer = Buffer.alloc(0);
@@ -403,8 +409,10 @@ export class VoiceListener {
   /**
    * Duck the mic before TTS playback. Refcounted — each mute() pairs with an
    * unmute(); the mic stays ducked until all concurrent TTS calls finish.
-   * Entering the muted state discards any in-progress utterance, so the words
-   * on either side of the cue boundary are never decoded as one sentence.
+   * Entering the muted state ends the clean capture, so the words on either side
+   * of the cue boundary never reach the wake and command tiers as one sentence.
+   * The capture for safety phrases goes on across it, so a "stop" that the line
+   * talks over is still looked for.
    *
    * Pass `spokenText` — what TTS is about to say. It is what lets the muted
    * window stay open to safety phrases (VMCP-05.20): a transcript made mostly
@@ -455,6 +463,7 @@ export class VoiceListener {
     }
     this.audio = audio;
     this.segmenter = new SpeechSegmenter({ maxSegmentMs: args.maxSegmentMs });
+    this.overSpeech = new SpeechSegmenter({ maxSegmentMs: args.maxSegmentMs });
     this.state = 'listening';
     this.wireAudio();
     this.firePrewarm(args.sttModel);
@@ -530,10 +539,11 @@ export class VoiceListener {
     this.audio = null;
     this.vad = null;
     this.segmenter = null;
+    this.overSpeech = null;
     this.frameAccum = Buffer.alloc(0);
     this.pendingFrames = [];
     this.transcriptionQueue = [];
-    this.origin = { muted: false, spokenTexts: [] };
+    this.overlap = { muted: false, spokenTexts: [] };
     this.startArgs = null;
   }
 
@@ -593,31 +603,36 @@ export class VoiceListener {
       while (this.pendingFrames.length > 0) {
         const frame = this.pendingFrames.shift()!;
         if (this.vad === null || this.segmenter === null) continue;
-        if (this.muteDepth > 0) this.markMutedCapture();
+        const isSpeaking = this.muteDepth > 0;
         const prob = await this.runVad(frame);
         if (prob === null) continue;
-        const utterance = this.segmenter.push(prob, frame);
-        if (utterance !== null) this.enqueueTranscription(utterance);
+        // First, so that the clean capture is transcribed before the mixed one.
+        if (!isSpeaking) this.capture(this.segmenter.push(prob, frame));
+        this.captureOverSpeech(prob, frame, isSpeaking);
       }
     } finally {
       this.drainingFrames = false;
     }
   }
 
-  /** Record that the utterance being built overlaps live TTS, and what it says. */
-  private markMutedCapture(): void {
-    this.origin.muted = true;
-    for (const text of this.activeSpeech.values()) {
-      if (text === undefined) continue;
-      if (!this.origin.spokenTexts.includes(text)) this.origin.spokenTexts.push(text);
-    }
+  /**
+   * Follows an utterance from its start to its end, whichever side of a line each falls on.
+   * Between utterances nothing is kept: words left over from a line the mic never picked up
+   * would pass the next "stop" off as echo, however much later it came.
+   */
+  private captureOverSpeech(prob: number, frame: Buffer, isSpeaking: boolean): void {
+    if (this.overSpeech === null) return;
+    if (isSpeaking) this.noteOverlap();
+    else if (!this.overSpeech.isOpen) this.overlap = { muted: false, spokenTexts: [] };
+    const utterance = this.overSpeech.push(prob, frame);
+    if (this.overlap.muted) this.capture(utterance, this.overlap);
   }
 
-  /** Hand the accumulated origin to the closing utterance and start a fresh one. */
-  private takeOrigin(): CaptureOrigin {
-    const origin = this.origin;
-    this.origin = { muted: false, spokenTexts: [] };
-    return origin;
+  /** Record that the utterance being built overlaps live TTS, and what it says. */
+  private noteOverlap(): void {
+    const { spokenTexts } = this.overlap;
+    const spoken = [...this.activeSpeech.values()].filter((text) => text !== undefined);
+    this.overlap = { muted: true, spokenTexts: [...new Set([...spokenTexts, ...spoken])] };
   }
 
   private async runVad(frame: Buffer): Promise<number | null> {
@@ -632,11 +647,15 @@ export class VoiceListener {
     }
   }
 
-  private enqueueTranscription(audio: Buffer): void {
+  private capture(
+    audio: Buffer | null,
+    origin: CaptureOrigin = { muted: false, spokenTexts: [] },
+  ): void {
+    if (audio === null) return;
     if (this.transcriptionQueue.length >= TRANSCRIPTION_QUEUE_CAP) {
       this.dropOneQueued();
     }
-    this.transcriptionQueue.push({ audio, closedAt: this.deps.now!(), origin: this.takeOrigin() });
+    this.transcriptionQueue.push({ audio, closedAt: this.deps.now!(), origin });
     if (!this.drainingTranscriptions) void this.drainTranscriptions();
   }
 

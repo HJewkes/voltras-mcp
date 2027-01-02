@@ -54,6 +54,11 @@ export class SpeechSegmenter {
     this.frameMsOverride = opts.frameMs;
   }
 
+  /** Whether an utterance is being built: speech has begun and has not yet closed. */
+  get isOpen(): boolean {
+    return this.inSpeech;
+  }
+
   // Feed one frame's VAD prob + its raw PCM. Returns the completed utterance
   // (preRoll + speech, trailing hangover trimmed) when the segment closes on
   // this frame, else null.

@@ -187,7 +187,7 @@ const TOOL_DESCRIPTION = [
   'Playback ducks the local voice listener, if one is armed: for the duration',
   'of the cue only SAFETY phrases (stop, unload, cut the weight, …) are acted',
   'on. The wake phrase and spoken weight commands are ignored until playback',
-  'ends, and any utterance already in progress is dropped when the cue starts.',
+  'ends, for an utterance already in progress when the cue starts too.',
   'A transcript that matches the words being spoken is discarded as our own',
   'echo, so a safety word inside the cue text cannot self-trigger — and, by the',
   'same rule, a lifter shouting a safety word that also appears in the cue is',
