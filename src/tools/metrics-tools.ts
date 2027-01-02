@@ -133,7 +133,12 @@ import {
   type FatigueSetReading,
 } from '../analytics/fatigue-axes.js';
 import { lastBreakEnd } from '../analytics/layoff-break.js';
-import { flatlineOf, plateauReferenceStepLbs, type Flatline } from '../analytics/stall-step.js';
+import {
+  flatlineOf,
+  plateauReferenceStepLbs,
+  WA_DEFAULT_PLATEAU_MIN_DAYS,
+  type Flatline,
+} from '../analytics/stall-step.js';
 import { evaluateE1RMPr, type E1RMPrVerdict } from '../analytics/e1rm-pr.js';
 import { chooseComparisonPartner, type ComparabilityReport } from '../analytics/comparability.js';
 import { resolveMvt, type MvtBasis, type MvtChoice } from '../analytics/optimal-mvt.js';
@@ -711,12 +716,8 @@ async function plateauWindowDietState(
   return readDietPhaseState(state, from, last.ts);
 }
 
-/**
- * `detectPlateau`'s `minDays` floor, restated here only because WA does not
- * report the value it used back on `PlateauDetection`. Kept in sync by
- * `computeHistoryTrend` passing `input.minDays` through when the caller set one.
- */
-export const WA_DEFAULT_PLATEAU_MIN_DAYS = 14;
+// Moved to `src/analytics/stall-step.ts` (VW-1300); re-exported here so existing importers are unaffected.
+export { WA_DEFAULT_PLATEAU_MIN_DAYS };
 
 /**
  * VW-277 consumer 3 of 3: does the declared diet phase explain a plateau this
