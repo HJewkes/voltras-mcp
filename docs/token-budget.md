@@ -15,9 +15,9 @@ grows more than 5% over this table, or when a row is new.
 | Budget | Tokens |
 | --- | --: |
 | tools/list | 81572 |
-| live-workout responses | 4415 |
-| live-workout push events | 8497 |
-| live-workout total | 12912 |
+| live-workout responses | 4417 |
+| live-workout push events | 8498 |
+| live-workout total | 12915 |
 | sunday-sitting responses | 9593 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9593 |
@@ -158,10 +158,10 @@ grows more than 5% over this table, or when a row is new.
 | `system.lease_acquire` | 1424 | 449 |
 | `system.lease_release` | 372 | 147 |
 | `system.lease_status` | 602 | 207 |
-| `system.listen_start` | 2308 | 720 |
-| `system.listen_stop` | 975 | 305 |
+| `system.listen_start` | 2312 | 721 |
+| `system.listen_stop` | 979 | 306 |
 | `system.set_cues` | 1378 | 436 |
-| `system.speak` | 2163 | 689 |
+| `system.speak` | 2155 | 687 |
 | `timer.cancel` | 570 | 208 |
 | `timer.start` | 1898 | 582 |
 | `timer.wait` | 1435 | 458 |
@@ -184,14 +184,14 @@ grows more than 5% over this table, or when a row is new.
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
-| `set.get` | 1 | 1671 | 875 | 875 |
+| `set.get` | 1 | 1675 | 877 | 877 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5133 | 2546 | 159 |
+| `rep_finalized` | 16 | 5136 | 2547 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |

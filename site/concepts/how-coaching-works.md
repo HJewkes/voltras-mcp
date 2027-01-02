@@ -153,12 +153,13 @@ stop" is ignored, and so is a long sentence that merely contains the word
 (`src/voice/transcript-router.ts`<!-- anchor: const NEGATION_TOKENS: readonly string[] = [ -->).
 
 ::: warning While anything is spoken, the microphone hears safety phrases only
-While any line plays, whether Claude's speech or an automatic cue, a spoken "stop" still
-unloads the weight, but the wake phrase and spoken weight changes are ignored until the line ends
+While any line plays, whether Claude's speech or an automatic cue, a spoken "stop" can still
+unload the weight, but do not count on it: in simulation most stops said over a line were missed.
+The unit's own controls are the stop. The wake phrase and spoken weight changes are ignored until the line ends
 (`src/voice/voice-listener.ts`<!-- anchor: The echo check runs FIRST -->). Anything made of the words being spoken is thrown away
 as the machine hearing its own voice, so a "stop" shouted over a line that itself says "stop" is
 lost, with no event to say so (`src/voice/speech-echo.ts`). A phrase already in progress when a
-line starts is dropped too. A single line holds the microphone this way for at most eight seconds
+line starts is heard for safety phrases only. A single line holds the microphone this way for at most eight seconds
 (`src/tools/tts-tools.ts`<!-- anchor: MUTE_FAILSAFE_MS = 8000 -->).
 :::
 

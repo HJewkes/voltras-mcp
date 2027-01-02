@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@voltras/node-sdk', () => ({}));
 
 const { log } = await import('../../logger.js');
-const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED, unconfirmedStopAck } =
+const { registerVoiceTools, SAFETY_ACK_PHRASES, SAFETY_ACK_UNCONFIRMED, unconfirmedStopAck } =
   await import('../voice-tools.js');
 const { makeVoiceHolder } = await import('../../state/voice-holder.js');
 
@@ -36,6 +36,7 @@ interface Harness {
   whisperTranscripts: string[];
   /** One entry per mic open, recording whether that source was ever stopped. */
   micOpens: { stopped: boolean }[];
+  voice: ReturnType<typeof makeVoiceHolder>;
 }
 
 function buildHarness(
@@ -101,6 +102,7 @@ function buildHarness(
     probs,
     whisperTranscripts,
     micOpens,
+    voice: holder,
   };
 }
 
@@ -163,6 +165,39 @@ describe('system.listen_start — defaults + idempotence', () => {
     await h.start({ wakePhrases: ['first'] });
     const result = await h.start({ wakePhrases: ['second'] });
     expect(payload(result)).toMatchObject({ status: 'listening', wakePhrases: ['first'] });
+  });
+});
+
+describe('the answer to a stop, heard by the microphone', () => {
+  async function hearOver(line: string, transcript: string): Promise<ChannelEvent[]> {
+    const h = buildHarness();
+    await h.start({});
+    h.voice.listener!.mute(line);
+    h.whisperTranscripts.push(transcript);
+    feedSegment(h);
+    await settle();
+    return h.events;
+  }
+
+  it.each(SAFETY_ACK_PHRASES)('does not take "%s" for another stop', async (line) => {
+    expect(await hearOver(line, 'Stop it. Wait off.')).toEqual([]);
+  });
+
+  it('still hears a stop over the answer that a release is not confirmed', async () => {
+    expect(await hearOver(unconfirmedStopAck(['left']), 'Stop it now!')).not.toEqual([]);
+  });
+
+  it('hears a stop right after the answer', async () => {
+    const h = buildHarness();
+    await h.start({});
+    const handle = h.voice.listener!.mute(SAFETY_ACK_PHRASES[0]);
+    feedSegment(h, 8, 0);
+    await settle();
+    h.voice.listener!.unmute(handle);
+    h.whisperTranscripts.push('stop');
+    feedSegment(h);
+    await settle();
+    expect(h.events).not.toEqual([]);
   });
 });
 
