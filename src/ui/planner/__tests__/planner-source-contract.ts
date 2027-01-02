@@ -11,6 +11,7 @@ import type {
   PlanLoad,
   PlannerQuery,
   ReadLbs,
+  TakenOffer,
   TodayLift,
   TodayView,
   ViewOf,
@@ -327,6 +328,23 @@ function describeNextBlock(given: PlannerUnderTest): void {
       expect(after.offers.map(({ kind }) => kind)).not.toContain(offer.kind);
     });
 
+    it('shows as taken on exactly one headline, as it was taken', async () => {
+      const { headlines, offers } = await proposed(given.blockEnd());
+      const offered = offers.flatMap((one): TakenOffer[] => {
+        if (one.kind === 'change_priority') return [];
+        return [one.kind === 'days' ? { kind: 'days', to: one.to } : { kind: one.kind }];
+      });
+      expect(headlines.flatMap(({ taken }) => taken ?? [])).toEqual([]);
+      expect(offered.length).toBeGreaterThan(0);
+
+      for (const offer of offered) {
+        const source = given.blockEnd();
+        await source.answer({ kind: 'take_offer', offer }, tap());
+        const after = await proposed(given.reopen(source));
+        expect(after.headlines.flatMap(({ taken }) => taken ?? [])).toEqual([offer]);
+      }
+    });
+
     it('is refused once it is gone', async () => {
       const source = given.blockEnd();
       const { offer } = await takeOne(source);
@@ -334,6 +352,26 @@ function describeNextBlock(given: PlannerUnderTest): void {
       const again = await source.answer({ kind: 'take_offer', offer }, tap());
 
       expect(again.outcome).toBe('refused');
+      expect(await proposed(source)).toEqual(before);
+    });
+
+    it('is offered again, on the block as it was, once it is undone', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const { offer } = await takeOne(source);
+      const undone = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(undone.outcome).toBe('done');
+      expect(await proposed(given.reopen(source))).toEqual(before);
+    });
+
+    it('cannot be undone when it was not taken', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const offer = before.offers.find((one) => one.kind !== 'change_priority')!;
+      const result = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(result.outcome).toBe('refused');
       expect(await proposed(source)).toEqual(before);
     });
   });

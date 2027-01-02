@@ -449,7 +449,12 @@ export interface BlockEndView {
 
 export interface NextBlockView {
   /** The three or four things that change, each with its reason. */
-  readonly headlines: readonly { readonly title: string; readonly reason: Reason }[];
+  readonly headlines: readonly {
+    readonly title: string;
+    readonly reason: Reason;
+    /** The offer this change came from, as it was taken. `null`: the rules' own change. */
+    readonly taken: TakenOffer | null;
+  }[];
   readonly offers: readonly RolloverOffer[];
   readonly draft: DraftView;
   readonly isApproved: boolean;
@@ -697,6 +702,11 @@ export type ReviewAnswer =
    * taken before it, to look at: nothing is approved. Refused when the offer is no longer there.
    */
   | { readonly kind: 'take_offer'; readonly offer: TakenOffer }
+  /**
+   * Takes back an offer that was taken. The block is proposed again without it, and with every
+   * other one still in it. Refused when that offer is not taken, or the block is approved.
+   */
+  | { readonly kind: 'undo_offer'; readonly offer: TakenOffer }
   | { readonly kind: 'approve_next_block' }
   /** Opens the proposed block in Build a block. */
   | { readonly kind: 'edit_next_block' };

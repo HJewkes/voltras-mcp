@@ -273,21 +273,33 @@ const HEAVIER: Headline = {
     'goal_turn',
     'You have built muscle for six. Next, the big lifts go to 5 to 8 reps.',
   ),
+  taken: null,
 };
 const KEPT: readonly Headline[] = [
   {
     title: 'Chest and back still come first',
     reason: because('goal_missed', 'The row stopped one step short of its goal.'),
+    taken: null,
   },
   {
     title: 'Dumbbell Incline Press in, Cable Incline Press out',
     reason: because('swap_stalled', 'The cable one stayed at 95 lb for five weeks.'),
+    taken: null,
   },
 ];
 function headlinesOf({ given: { taken } }: Year): Headline[] {
-  const light = { title: `Train light for ${LIGHT_WEEKS} weeks`, reason: lightBlock };
-  const days = { title: `Train ${taken.days} days a week, not ${USUAL_DAYS}`, reason: moreDays };
-  return [taken.isLight ? light : HEAVIER, ...(taken.days === null ? [] : [days]), ...KEPT];
+  const light: Headline = {
+    title: `Train light for ${LIGHT_WEEKS} weeks`,
+    reason: lightBlock,
+    taken: { kind: 'light_block' },
+  };
+  const days = (to: number): Headline => ({
+    title: `Train ${to} days a week, not ${USUAL_DAYS}`,
+    reason: moreDays,
+    taken: { kind: 'days', to },
+  });
+  const more = taken.days === null ? [] : [days(taken.days)];
+  return [taken.isLight ? light : HEAVIER, ...more, ...KEPT];
 }
 export function nextBlockView(year: Year): PlannerRead<NextBlockView> {
   if (year.day !== 'end') return NONE;
