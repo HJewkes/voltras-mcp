@@ -19,7 +19,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
-import { dropWorkoutTriggers, installWorkoutTriggers } from '../../sync/workout/triggers.js';
+import { dropSyncTriggers, installSyncTriggers } from '../../sync/triggers.js';
 import { inMigrationTransaction } from '../migration-transaction.js';
 import { SqliteSessionStore } from '../sqlite-store.js';
 import { decodeValue, type PortableValue } from './codec.js';
@@ -66,10 +66,10 @@ function loadInto(storePath: string, inDir: string, manifest: ExportManifest): v
     inMigrationTransaction(db, () => {
       db.exec('PRAGMA defer_foreign_keys = ON');
       // These only keep notes for sync, and the export holds the notes themselves.
-      dropWorkoutTriggers(db);
+      dropSyncTriggers(db);
       for (const shape of shapes) clearSeedRows(db, shape);
       for (const shape of shapes) insertTable(db, shape, inDir, manifest);
-      installWorkoutTriggers(db);
+      installSyncTriggers(db);
     });
   } finally {
     db.close();
