@@ -8,6 +8,7 @@ import type {
   MuscleToday,
   PlannerRead,
   ProgramView,
+  SinceLast,
   TodayLift,
   TodayNews,
   TodayView,
@@ -32,7 +33,7 @@ import {
   swapsFor,
 } from './dress.js';
 import { isCompound, liftFor, specFor } from './lifts.js';
-import { inWeek, minutesOf, muscleSets, setsDone, weighInsUntil } from './log.js';
+import { inWeek, liftPoints, minutesOf, muscleSets, setsDone, weighInsUntil } from './log.js';
 import { weekWith, type Year, type YearBlock, type YearDay, type YearWeek } from './year.js';
 
 export const found = <V>(view: V): PlannerRead<V> => ({ kind: 'found', view });
@@ -63,13 +64,27 @@ function swappedRow(row: PlanRow, to: string, { log }: Year): PlanRow {
   };
 }
 
+/** What the lifter set for today, against the last time. */
+function sinceLastTime(row: PlanRow, { log, today }: Year): SinceLast {
+  const last = liftPoints(log, row.liftId)
+    .filter(({ on, isEasy }) => on < today && !isEasy)
+    .at(-1);
+  if (last === undefined || row.load === null) return { kind: 'not_known' };
+  const byLbs = row.load - last.top.load;
+  if (byLbs !== 0) return { kind: 'load', byLbs };
+  const by = row.sets - last.sets.length;
+  return by === 0 ? { kind: 'same' } : { kind: 'sets', by };
+}
+
 function todayRow(row: PlanRow, rowId: string, edits: DayEdits, year: Year): PlanRow {
   const to = edits.swaps[rowId];
   const base = to === undefined ? row : swappedRow(row, to, year);
-  const sets = edits.sets[rowId] ?? base.sets;
+  const sets = edits.sets[rowId];
   const chosen = edits.loads[rowId];
-  if (chosen === undefined) return { ...base, sets };
-  return { ...base, sets, load: chosen.lbs, state: 'chosen' };
+  if (sets === undefined && chosen === undefined) return base;
+  const load = chosen === undefined ? {} : ({ load: chosen.lbs, state: 'chosen' } as const);
+  const edited = { ...base, sets: sets ?? base.sets, ...load };
+  return { ...edited, since: sinceLastTime(edited, year) };
 }
 
 const RECENT_DAYS = 84;
@@ -111,10 +126,14 @@ function todayWorkout(day: YearDay, year: Year): TodayWorkout {
 function musclesToday(workout: TodayWorkout | null, year: Year): MuscleToday[] {
   const rows = (workout?.lifts ?? []).map(({ lift, sets }) => ({ liftId: lift.exerciseId, sets }));
   const today = muscleSets(rows);
-  const before = muscleSets(setsDone(inWeek(year.log, mondayOf(year.today))));
+  const toCome = (weekWith(year.current, year.today)?.days ?? [])
+    .filter(({ status }) => status === 'planned')
+    .flatMap(({ rows: planned }) => planned);
+  const done = setsDone(inWeek(year.log, mondayOf(year.today)));
+  const others = muscleSets([...done, ...toCome]);
   const sum = (muscle: TitanMuscleGroup): number =>
-    (today.get(muscle) ?? 0) + (before.get(muscle) ?? 0);
-  return [...new Set([...today.keys(), ...before.keys()])]
+    (today.get(muscle) ?? 0) + (others.get(muscle) ?? 0);
+  return [...new Set([...today.keys(), ...others.keys()])]
     .map((muscle) => ({ muscle, today: today.get(muscle) ?? 0, week: sum(muscle) }))
     .sort((a, b) => b.today - a.today || b.week - a.week);
 }

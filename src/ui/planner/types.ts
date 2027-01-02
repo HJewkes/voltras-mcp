@@ -109,9 +109,12 @@ export interface DoneSet {
 /** A lift's sets on one day. */
 export interface LiftDay {
   readonly on: string;
+  readonly sessionId: string;
   readonly sets: readonly DoneSet[];
   /** `null`: no set had a load. */
   readonly top: DoneSet | null;
+  /** What its best set says one rep could lift. `null`: no set had a load. */
+  readonly bestSingle: ReadLbs | null;
   /** An easy week. Charts and records leave it out. */
   readonly isEasy: boolean;
   readonly isRecord: boolean;
@@ -156,6 +159,8 @@ export interface PlanWeek {
   /** What is different about this week, such as how light a return week is. */
   readonly note: Reason | null;
   readonly days: readonly PlanDay[];
+  /** The most planned sets first. A skipped day counts for nothing. */
+  readonly muscles: readonly MuscleSets[];
 }
 
 export type BlockStatus = 'done' | 'now' | 'next';
@@ -221,7 +226,7 @@ export interface TodayWorkout extends Omit<PlanDay, 'lifts'> {
   readonly lastTime: PastWorkout | null;
 }
 
-/** Sets a muscle gets today, and this week with today in it. */
+/** Sets a muscle gets today, and in this week: what is done, today, and the days still to come. */
 export interface MuscleToday {
   readonly muscle: TitanMuscleGroup;
   readonly today: number;
@@ -347,6 +352,11 @@ export interface DraftView {
   readonly startsOn: string;
   readonly endsOn: string;
   readonly weeks: readonly DraftWeekView[];
+  /** The week with the most sets, and what each muscle gets in it, the most first. */
+  readonly busiestWeek: {
+    readonly index: number;
+    readonly muscles: readonly { readonly muscle: TitanMuscleGroup; readonly sets: number }[];
+  };
   /** Muscles the rules could not fill, in words. */
   readonly gaps: readonly string[];
   /** What the rules were not told. */
@@ -381,7 +391,11 @@ export interface OfferedChange {
   readonly change: WeekChange;
   /** The lift it changes. `null` for a change to days or to the whole week. */
   readonly lift: Lift | null;
-  /** What a changed load counts. `null`: it does not change a load. */
+  /** The lift a swap brings in. `null`: it is not a swap. */
+  readonly swapTo: Lift | null;
+  /** The day it is about. `null`: no single day. */
+  readonly day: { readonly name: string; readonly on: string | null } | null;
+  /** What a changed load, or the load of a swap, counts. `null`: it has no load. */
   readonly reads: LoadReading | null;
   /** What "no" means, such as "Stay at 135 lb". */
   readonly ifDeclined: string;
@@ -409,6 +423,8 @@ export interface LiftGoal {
   readonly best: DoneSet | null;
   /** `open` while its block runs. */
   readonly verdict: GoalVerdict | 'open';
+  /** `null`: not judged. */
+  readonly pace: 'on_track' | 'behind' | null;
   readonly days: readonly LiftDay[];
 }
 
@@ -433,6 +449,8 @@ export interface PastWorkoutSummary {
   readonly sessionId: string;
   readonly on: string;
   readonly name: string;
+  /** `null`: not known. */
+  readonly part: 'upper' | 'lower' | 'full' | null;
   readonly sets: number;
   /** `null`: not known. */
   readonly minutes: number | null;
@@ -440,6 +458,9 @@ export interface PastWorkoutSummary {
 }
 
 export interface PastWorkout extends PastWorkoutSummary {
+  readonly reps: number;
+  /** Load times reps, with both dumbbells counted. `null`: a set had no load. */
+  readonly liftedLbs: number | null;
   readonly lifts: readonly { readonly lift: Lift; readonly sets: readonly DoneSet[] }[];
 }
 
@@ -453,6 +474,8 @@ export interface LiftRecord {
     readonly from: DoneSet;
     readonly estimate: ReadLbs;
   } | null;
+  /** Its best single came in the last 30 days. */
+  readonly isNew: boolean;
 }
 
 /** Sets done and planned. It never says "enough": no rule can. */
@@ -509,18 +532,22 @@ export interface PastWorkoutView {
 }
 
 export interface LiftView {
+  readonly today: string;
   readonly record: LiftRecord;
   /** Oldest first. */
   readonly days: readonly LiftDay[];
 }
 
 export interface MusclesView {
+  readonly today: string;
   /** Newest first. */
   readonly weeks: readonly MuscleWeek[];
 }
 
 export interface GoalsView {
   readonly block: BlockSummary | null;
+  /** Where the block is. `null`: no block, or a week it did not plan. */
+  readonly week: { readonly index: number; readonly of: number } | null;
   readonly goals: readonly LiftGoal[];
   readonly bodyweight: BodyweightNow;
   /** Workouts in the last four weeks. */
@@ -531,6 +558,10 @@ export interface BodyweightView {
   readonly now: BodyweightNow;
   /** Oldest first. */
   readonly days: readonly WeighIn[];
+  /** Every week since the first, oldest first. `null`: not weighed that week. */
+  readonly weeks: readonly { readonly startsOn: string; readonly averageLbs: number | null }[];
+  /** The newest weekly average against the first. `null`: fewer than two to compare. */
+  readonly change: { readonly byLbs: number; readonly since: string } | null;
 }
 
 // --- what a screen asks for ---
@@ -635,8 +666,15 @@ export type ReviewAnswer =
       readonly basedOn: string;
       readonly answer: YesNo;
     }
-  /** Settles next week. Says yes to each change that has no answer yet. */
-  | { readonly kind: 'settle_week'; readonly week: number }
+  /**
+   * Settles next week. Says yes to each change that has no answer yet. `seen` is those changes as
+   * they were shown: if one has moved on or is not in it, the answer is refused.
+   */
+  | {
+      readonly kind: 'settle_week';
+      readonly week: number;
+      readonly seen: readonly { readonly key: string; readonly basedOn: string }[];
+    }
   | { readonly kind: 'approve_next_block' }
   /** Opens the proposed block in Build a block. */
   | { readonly kind: 'edit_next_block' };

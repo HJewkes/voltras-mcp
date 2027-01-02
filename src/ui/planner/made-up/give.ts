@@ -10,7 +10,7 @@ import { draftRow, makeDraft, type Draft, type DraftRow } from './draft.js';
 import { freeDaysFor, rowIdOf } from './dress.js';
 import { isLift, readAsFor, specFor } from './lifts.js';
 import { placeOf, todayIn } from './plan-views.js';
-import { AVOID_FIRST, buildView, changeFor } from './review-views.js';
+import { AVOID_FIRST, buildView, changeFor, hasSeenAll } from './review-views.js';
 import type { Year } from './year.js';
 
 type Outcome = Partial<Given> | { readonly why: Reason };
@@ -163,18 +163,19 @@ function approve(draft: Draft | null): Outcome {
 // --- reviews ---
 
 const NO_REVIEW = refuse('no_review', 'There is no review to answer.');
+const MOVED_ON = refuse('plan_moved_on', 'Your plan has changed since. Look at it again.');
 
 function giveChange({ key, basedOn, answer }: Answer<'answer_change'>, year: Year): Outcome {
   if (year.day !== 'rest') return NO_REVIEW;
   const change = changeFor(key, basedOn);
   if (change === undefined) return GONE;
-  if (change === 'moved_on') {
-    return refuse('plan_moved_on', 'Your plan has changed since. Look at it again.');
-  }
+  if (change === 'moved_on') return MOVED_ON;
   return { changes: { ...year.given.changes, [key]: answer } };
 }
-function settleWeek(week: number, { day, given }: Year): Outcome {
+function settleWeek({ week, seen }: Answer<'settle_week'>, year: Year): Outcome {
+  const { day, given } = year;
   if (day !== 'rest' || week !== 2) return NO_REVIEW;
+  if (!hasSeenAll(seen, year)) return MOVED_ON;
   const rest = CHANGES.map(({ key }) => [key, given.changes[key] ?? 'accepted'] as const);
   return { changes: Object.fromEntries(rest), isWeekSettled: true };
 }
@@ -197,7 +198,7 @@ function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {
     case 'answer_change':
       return giveChange(answer, year);
     case 'settle_week':
-      return settleWeek(answer.week, year);
+      return settleWeek(answer, year);
     case 'approve_next_block':
       return day === 'end' ? approve(given.approved ?? year.proposal) : NO_REVIEW;
     case 'edit_next_block':
