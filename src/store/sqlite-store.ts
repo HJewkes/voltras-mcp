@@ -1,6 +1,6 @@
 // SqliteSessionStore — the only built-in implementation of `SessionStore`.
 //
-// Runs on any `SqlDriver` (`driver.ts`); `open` uses the Node one. Schema is embedded as a
+// Runs on any `SqlDriver` (`driver.ts`); `open` uses the host's own. Schema is embedded as a
 // constant and versioned via `PRAGMA user_version`; mismatched DBs are
 // rejected with `SCHEMA_INCOMPATIBLE` (R17, no automatic migration in v1).
 // On open, a small write probe (`BEGIN IMMEDIATE` / `COMMIT`) acquires and
@@ -19,7 +19,9 @@
 // disconnect followed by an explicit re-end) never leave stale reps behind.
 
 import { UserFacingError } from '../user-facing-error.js';
-import { randomUUID } from 'node:crypto';
+import { openDriver } from '../host/database.js';
+import { randomUUID } from '../host/ids.js';
+import { onNextTurn, quietTimer } from '../host/timers.js';
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import { log } from '../logger.js';
 import {
@@ -47,10 +49,10 @@ import { fitOptimalMvt } from '../analytics/optimal-mvt.js';
 import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources.js';
 import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
 import { isThenable, type SqlDriver, type SqlStatement } from './driver.js';
-import { openNodeDriver } from './node-driver.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { migrateV56ToV57 } from './migrations/v57-sync-state.js';
 import { migrateV57ToV58 } from './migrations/v58-draft-answers.js';
+import { migrateV58ToV59 } from './migrations/v59-plan-sync.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
   BODY_METRIC_DATE_PRECISIONS,
@@ -66,7 +68,7 @@ import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
 import { isSetPurpose, setPurposeOf } from './set-purpose.js';
-import { bodySideOf } from './body-side.js';
+import { bodySideField, bodySideOf } from './body-side.js';
 import {
   isSessionKind,
   sessionKindPredicate,
@@ -217,7 +219,7 @@ import {
   type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 58;
+export const SCHEMA_VERSION = 59;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -3823,6 +3825,14 @@ interface ProgramAssignmentRow {
 }
 
 /** The session upsert; the last parameter is the phase covering the start, stamped only on an unlabelled stored row. */
+/**
+ * True for the one row of `fa` that speaks for its set: a newer filter leaves the older one's row
+ * in place. Binds the current filter version.
+ */
+const IS_LATEST_VERDICT = `fa.rowid = (
+  SELECT rowid FROM failure_anchors WHERE set_id = fa.set_id
+   ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1)`;
+
 const PUT_SESSION_SQL = `
   INSERT INTO sessions
     (id, started_at, ended_at, exercise_id, exercise_name, notes, lifter, diet_phase,
@@ -3948,6 +3958,19 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   /**
+   * For sync, which reads and writes rows by column: runs `work` in one transaction once no other is
+   * open. `work` must be synchronous, and must not keep `db` or `tx`.
+   */
+  inSyncTransaction<T>(work: (db: SqlDriver, tx: SqliteSessionStore) => T): Promise<T> {
+    return this.transaction(async (tx) => {
+      const own = tx as SqliteSessionStore;
+      const result = work(own.db, own);
+      if (isThenable(result)) throw asyncTransactionRefused();
+      return result;
+    });
+  }
+
+  /**
    * Resolves when `previous` ends. Refused if the open transaction stalls first: it may be waiting
    * for this very call, and then neither would ever end (VW-1301).
    */
@@ -3965,7 +3988,7 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   private async ownedTransaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> {
-    const yieldSentinel = setImmediate(() =>
+    const cancelYieldSentinel = onNextTurn(() =>
       log.warn('store.transaction spanned an event-loop turn; foreign store calls during it throw'),
     );
     const stallSentinel = setTimeout(() => {
@@ -3976,11 +3999,11 @@ export class SqliteSessionStore implements SessionStore {
       this.shared.waiting = undefined;
       waiting?.forEach((refuse) => refuse(transactionStalled()));
     }, TRANSACTION_STALL_WARN_MS);
-    stallSentinel.unref();
+    quietTimer(stallSentinel);
     try {
       return await this.nestedTransaction(fn);
     } finally {
-      clearImmediate(yieldSentinel);
+      cancelYieldSentinel();
       clearTimeout(stallSentinel);
       this.shared.waiting ??= new Set();
     }
@@ -4025,7 +4048,7 @@ export class SqliteSessionStore implements SessionStore {
   static open(path: string): SqliteSessionStore {
     let db: SqlDriver;
     try {
-      db = openNodeDriver(path);
+      db = openDriver(path);
     } catch (err) {
       if (isSqliteBusy(err)) {
         throw createLockedError(path, err);
@@ -4779,7 +4802,10 @@ export class SqliteSessionStore implements SessionStore {
     // Ascending, matching `getSetsForSession`: these rows are read as a
     // progression over time, and two per-set readers disagreeing on direction
     // is a bug that only shows up in the chart.
-    let sql = `SELECT * FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`;
+    // Ties go to the set that closed first, never to the one that was stored first: a synced store
+    // gets its sets in any order.
+    let sql = `SELECT * FROM sets WHERE ${where.join(' AND ')} 
+      ORDER BY started_at ASC, ended_at ASC, id ASC`;
     if (filter.limit !== undefined) {
       sql += ' LIMIT ?';
       params.push(filter.limit);
@@ -7064,10 +7090,10 @@ export class SqliteSessionStore implements SessionStore {
     }
     const rows = this.db
       .prepare(
-        `SELECT set_id FROM failure_anchors
-          WHERE ${where.join(' AND ')} AND filter_verdict = 'failure'`,
+        `SELECT set_id FROM failure_anchors fa
+          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure' AND ${IS_LATEST_VERDICT}`,
       )
-      .all(...params) as unknown as { set_id: string }[];
+      .all(...params, FAILURE_FILTER_VERSION) as unknown as { set_id: string }[];
     return new Set(rows.map((row) => row.set_id));
   }
 
@@ -7142,6 +7168,8 @@ export class SqliteSessionStore implements SessionStore {
       'fa.exercise_id = ?',
       'fa.lifter IS NULL',
       "s.kind = 'training'",
+      // A set taken off every lift keeps its old verdict row.
+      's.exercise_id = fa.exercise_id',
     ];
     const params: string[] = [key.userId, key.exerciseId];
     if (key.side !== undefined) {
@@ -7156,10 +7184,10 @@ export class SqliteSessionStore implements SessionStore {
                 fa.setup_id AS setup_id
            FROM failure_anchors fa
            LEFT JOIN sets s ON s.id = fa.set_id
-          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure'
-          ORDER BY fa.observed_at ASC`,
+          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure' AND ${IS_LATEST_VERDICT}
+          ORDER BY fa.observed_at ASC, fa.set_id ASC`,
       )
-      .all(...params) as unknown as FailureAnchorJoinRow[];
+      .all(...params, FAILURE_FILTER_VERSION) as unknown as FailureAnchorJoinRow[];
     return selectSetupAnchors(
       key.setupId,
       rows.filter(isConstantLoadAnchor).map((row) => {
@@ -7322,7 +7350,8 @@ export class SqliteSessionStore implements SessionStore {
    * is not evidence about any bench.
    *
    * A set carrying reported reps in reserve is written whatever the verdict, and keeps
-   * the report: the row is the only place it is stored (VW-499).
+   * the report: the row is the only place it is stored (VW-499). So is a set judged before: its
+   * reps or purpose may have changed since, and the old verdict must not stand.
    */
   async harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict> {
     return Promise.resolve(this.harvestAnchor(set, reportedRir));
@@ -7332,7 +7361,13 @@ export class SqliteSessionStore implements SessionStore {
     if (set.exerciseId === undefined || set.userId === undefined) return 'not_candidate';
     const evaluation = evaluateFailureCandidate(set, this.harvestContext(set));
     const reported = reportedRir ?? this.reportedRirOf(set.id);
-    if (evaluation.verdict === 'not_candidate' && reported === undefined) return evaluation.verdict;
+    if (
+      evaluation.verdict === 'not_candidate' &&
+      reported === undefined &&
+      !this.hasVerdict(set.id)
+    ) {
+      return evaluation.verdict;
+    }
     const setupId = this.storedSetupIdOf(set);
     const anchor = toFailureAnchor(
       set,
@@ -7348,6 +7383,12 @@ export class SqliteSessionStore implements SessionStore {
     return evaluation.verdict;
   }
 
+  private hasVerdict(setId: string): boolean {
+    const row = this.db.prepare(`SELECT 1 FROM failure_anchors WHERE set_id = ?`).get(setId);
+    return row !== undefined;
+  }
+
+  /** The report on a set: the current filter version's row first, else the newest older one. */
   private reportedRirOf(setId: string): number | undefined {
     return this.exactRirs([setId]).get(setId);
   }
@@ -7385,6 +7426,16 @@ export class SqliteSessionStore implements SessionStore {
     return Promise.resolve(found);
   }
 
+  /** `getReportedRir` with nothing to await, for sync. */
+  readReportedRir(setId: string): ReportedRir | undefined {
+    const exact = this.reportedRirOf(setId);
+    if (exact !== undefined) return exact;
+    const bound = this.db
+      .prepare(`SELECT 1 FROM self_reports WHERE set_id = ? AND kind = ? AND question_code = ?`)
+      .get(setId, RIR_REPORT_KIND, RIR_AT_LEAST);
+    return bound === undefined ? undefined : RIR_FOUR_OR_MORE;
+  }
+
   async putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void> {
     // On the outer store this waits its turn like any caller transaction, as it always has.
     if (this.frame === undefined) return this.transaction((tx) => tx.putReportedRir(set, rir));
@@ -7411,6 +7462,12 @@ export class SqliteSessionStore implements SessionStore {
         recordedAt: new Date().toISOString(),
       });
     });
+  }
+
+  /** `writeReportedRir` for a set known only by its id. */
+  writeReportedRirOf(setId: string, rir: ReportedRir | null): void {
+    const row = this.db.prepare(`SELECT * FROM sets WHERE id = ?`).get(setId) as SetRow | undefined;
+    if (row !== undefined) this.writeReportedRir(rowToSet(row, this.loadRepsForSet(setId)), rir);
   }
 
   /** Every filter version's row, since a re-harvest carries a report forward from an older one. */
@@ -7459,6 +7516,71 @@ export class SqliteSessionStore implements SessionStore {
       else counts.notCandidate++;
     }
     return counts;
+  }
+
+  /**
+   * Judge again every set of the owner's, warm-ups too, and every other set that was judged once: a
+   * pulled edit may have made a warm-up or a guest's set out of one that was the owner's work.
+   */
+  async rejudgeExercise(userId: string, exerciseId: string): Promise<void> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sets
+          WHERE user_id = ? AND exercise_id = ?
+            AND (lifter IS NULL OR id IN (SELECT set_id FROM failure_anchors))`,
+      )
+      .all(userId, exerciseId) as unknown as SetRow[];
+    for (const row of rows) this.harvestAnchor(rowToSet(row, this.loadRepsForSet(row.id)));
+    return Promise.resolve();
+  }
+
+  /**
+   * Take the setup off this exercise's sets that setups are not worked out from. An edit made one
+   * of those out of a set that had a setup, perhaps another exercise's.
+   */
+  async unstampUngroupedSets(userId: string, exerciseId: string): Promise<void> {
+    this.db
+      .prepare(
+        `UPDATE sets SET setup_id = NULL
+          WHERE user_id = ? AND exercise_id = ? AND setup_id IS NOT NULL
+            AND (lifter IS NOT NULL OR set_purpose <> 'working' OR kind <> 'training')`,
+      )
+      .run(userId, exerciseId);
+    return Promise.resolve();
+  }
+
+  /** The baselines an exercise has, and the ones that closing each of its sets would make. */
+  async baselineKeysOf(userId: string, exerciseId: string): Promise<BaselineKey[]> {
+    const stored = this.db
+      .prepare(
+        `SELECT setup_id AS setupId, side FROM exercise_baselines
+          WHERE user_id = ? AND exercise_id = ?`,
+      )
+      .all(userId, exerciseId) as unknown as { setupId: string | null; side: StoredSide | null }[];
+    const trained = this.db
+      .prepare(
+        `SELECT DISTINCT limb, side, coupling FROM sets
+          WHERE user_id = ? AND exercise_id = ? AND lifter IS NULL AND kind = 'training'`,
+      )
+      .all(userId, exerciseId) as unknown as {
+      limb: StoredLimb | null;
+      side: StoredSide | null;
+      coupling: UnitCoupling | null;
+    }[];
+    const keys = [
+      ...stored.map(({ setupId, side }) => ({
+        ...(setupId === null ? {} : { setupId }),
+        ...(side === null ? {} : { side }),
+      })),
+      ...trained.map(({ limb, side, coupling }) =>
+        bodySideField({
+          limb: limb ?? undefined,
+          side: side ?? undefined,
+          coupling: coupling ?? undefined,
+        }),
+      ),
+    ].map((key): BaselineKey => ({ userId, exerciseId, ...key }));
+    return Promise.resolve([...new Map(keys.map((key) => [baselineRowId(key), key])).values()]);
   }
 
   /**
@@ -7909,6 +8031,9 @@ function applyMigrations(db: SqlDriver): void {
   }
   if (current <= 57) {
     migrateV57ToV58(db);
+  }
+  if (current <= 58) {
+    migrateV58ToV59(db);
   }
 }
 

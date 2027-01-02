@@ -1,9 +1,8 @@
 // "End workout" for a workout a restart cut off (VW-1282). No unit holds its sessions any more, so
 // it is ended in the store alone. Nothing is sent to a unit.
 
-import { writeSessionOutbox } from '../integrations/truecoach/outbox.js';
 import { log } from '../logger.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
+import { runAfterSessionEnd } from '../state/after-session-end.js';
 import type { ServerState } from '../state/server-state.js';
 import type { CommandResult } from './run-command.js';
 import { findUnfinished, type Unfinished } from './unfinished-workout.js';
@@ -29,7 +28,7 @@ async function endParts(deps: WorkoutDeps, found: Unfinished): Promise<CommandRe
   }
   const isEmpty = !(await hasRecordedSet(state, found));
   for (const { session, lastRepAt } of found.parts) {
-    if (isLoanRevoked()) break;
+    if (state.lease.isLoanOver()) break;
     try {
       // At its last rep: nobody knows when the lifter stopped after that.
       await state.store.putSession({ ...session, endedAt: lastRepAt, closedBy: 'manual' });
@@ -38,7 +37,7 @@ async function endParts(deps: WorkoutDeps, found: Unfinished): Promise<CommandRe
       const message = 'The workout is not ended yet. Try again.';
       return { outcome: 'failed', error: 'end_failed', message, result };
     }
-    await writeSessionOutbox(state, session.id);
+    await runAfterSessionEnd(state, session.id);
   }
   if (!isEmpty || found.workoutId === null) return { outcome: 'ok', result };
   // Which link the coach made is not known after a restart, so none is taken back.

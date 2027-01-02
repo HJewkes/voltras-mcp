@@ -37,16 +37,18 @@ interface Move {
 /** A move that reached one unit only, and the sessions it was moving. */
 type HalfMove = Pick<Move, 'workoutId' | 'from' | 'to'> & { sessions: string };
 
-/** The command, and the reader the snapshot uses, so a screen shows what a tap will do. */
-export function createNextExercise(deps: WorkoutDeps): {
+/**
+ * The command, and the reader the snapshot uses, so a screen shows what a tap will do. They share
+ * only the memory of a half-finished move.
+ */
+export function createNextExercise(): {
   command: ControlCommand;
-  read: () => Promise<NextExercise | null>;
+  read: (state: ServerState) => Promise<NextExercise | null>;
 } {
   let half: HalfMove | undefined;
-  const plan = (): Promise<Move> => planMove(deps.state, half);
-  const run = async (exerciseId: string): Promise<CommandResult> =>
-    checkThen(planTap(plan, exerciseId), async (move) => {
-      const result = await moveAll(deps, move);
+  const run = (units: WorkoutDeps, exerciseId: string): Promise<CommandResult> =>
+    checkThen(planTap(planMove(units.state, half), exerciseId), async (move) => {
+      const result = await moveAll(units, move);
       half = isHalfMoved(move) ? { ...move, sessions: sessionsOf(move.slots) } : undefined;
       return result;
     });
@@ -55,14 +57,14 @@ export function createNextExercise(deps: WorkoutDeps): {
     path: '/api/control/next-exercise',
     level: 'workout',
     input: { exerciseId: z.string().min(1) },
-    run: ({ exerciseId }) => run(exerciseId),
+    run: ({ exerciseId }, units) => run(units, exerciseId),
   });
-  return { command, read: () => readNext(plan) };
+  return { command, read: (state) => readNext(planMove(state, half)) };
 }
 
-async function readNext(plan: () => Promise<Move>): Promise<NextExercise | null> {
+async function readNext(plan: Promise<Move>): Promise<NextExercise | null> {
   try {
-    return (await plan()).to;
+    return (await plan).to;
   } catch (err) {
     if (!(err instanceof Refusal)) log.warn('snapshot: the next exercise could not be read', err);
     return null;
@@ -70,8 +72,8 @@ async function readNext(plan: () => Promise<Move>): Promise<NextExercise | null>
 }
 
 /** The id from the screen is compared, and never used to choose. */
-async function planTap(plan: () => Promise<Move>, shownId: string): Promise<Move> {
-  const move = await plan();
+async function planTap(plan: Promise<Move>, shownId: string): Promise<Move> {
+  const move = await plan;
   if (move.to.id !== shownId) {
     throw new Refusal('next_changed', 'The next exercise changed. Read the snapshot again.');
   }

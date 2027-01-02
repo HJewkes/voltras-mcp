@@ -20,7 +20,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createClientConnection } from '../client-connection.js';
 import { loadConfig } from '../config.js';
-import { bootstrapState } from '../state/server-state.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
 import {
   CORE_TOOL_NAMES,
   DEBUG_GATED_TOOL_NAMES,

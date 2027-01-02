@@ -161,8 +161,8 @@
     {
       "name": "it is not counted as a running command",
       "file": "src/control/run-command.ts",
-      "find": "return lease.commands.run(() => runSafely(body), name);",
-      "replace": "return runSafely(body);",
+      "find": "return lease.commands.run(() => runSafely(state, body), name);",
+      "replace": "return runSafely(state, body);",
       "kills": [
         "while it connects refuses a second tap and every other one, in words about the units"
       ]

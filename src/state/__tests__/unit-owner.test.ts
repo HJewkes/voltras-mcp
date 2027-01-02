@@ -12,7 +12,8 @@ import { captureTools, type CapturedTools } from '../../actions/capture-handlers
 import { loadConfig, type AdapterKind } from '../../config.js';
 import { registerDeviceTools } from '../../tools/device-tools.js';
 import { stopPassiveScan } from '../passive-scanner.js';
-import { bootstrapState, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import type { ServerState } from '../server-state.js';
 import { UnitOwner, type OwnerKind } from '../unit-owner.js';
 
 vi.mock('../../adapter/select.js', async () => {

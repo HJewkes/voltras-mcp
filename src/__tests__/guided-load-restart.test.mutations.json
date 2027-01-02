@@ -17,8 +17,8 @@
     },
     {
       "name": "the marks are not read at startup",
-      "file": "src/state/server-state.ts",
-      "find": "      ...(await readEarlierMarks(store)),\n",
+      "file": "src/state/build-state.ts",
+      "find": "    ...(await readEarlierMarks(store)),\n",
       "replace": "",
       "kills": [
         "the unit does not read unloaded until an unload has sent the exit too",

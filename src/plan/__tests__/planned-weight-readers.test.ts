@@ -195,12 +195,13 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
   ],
   ['Asks what an unmarked number counts, and stores the answer.', ['tools/plan-confirm-load.ts']],
   [
-    'Keeps the number and its scale together in the store.',
+    'Keeps the number and its scale together, in the store or on the way to another device.',
     [
       'store/portable/anonymize-rules.ts',
       'store/sqlite-store.ts',
       'store/step-back-v56.ts',
       'store/types.ts',
+      'sync/plan/columns.ts',
     ],
   ],
   [

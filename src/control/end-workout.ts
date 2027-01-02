@@ -5,7 +5,6 @@ import { z } from 'zod';
 
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import { forgetStartLink, type StartLink } from '../state/start-links.js';
 import { endUnfinished } from './end-unfinished.js';
@@ -20,16 +19,16 @@ import {
   type WorkoutDeps,
 } from './workout-sessions.js';
 
-export function endWorkoutCommand(deps: WorkoutDeps): ControlCommand {
+export function endWorkoutCommand(): ControlCommand {
   return controlCommand({
     name: 'control.end_workout',
     path: '/api/control/end-workout',
     level: 'workout',
     input: { unfinishedId: z.string().min(1).optional() },
-    run: ({ unfinishedId }) =>
+    run: ({ unfinishedId }, units) =>
       unfinishedId === undefined
-        ? checkThen(planEnd(deps.state), (plan) => endWorkout(deps, plan))
-        : endUnfinished(deps, unfinishedId),
+        ? checkThen(planEnd(units.state), (plan) => endWorkout(units, plan))
+        : endUnfinished(units, unfinishedId),
   });
 }
 
@@ -114,7 +113,7 @@ async function takeBack(
   state: ServerState,
   unused: readonly StartLink[],
 ): Promise<'removed' | 'kept' | 'failed'> {
-  if (unused.length === 0 || isLoanRevoked()) return 'kept';
+  if (unused.length === 0 || state.lease.isLoanOver()) return 'kept';
   if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';
   const ids = unused.map(({ assignmentId }) => assignmentId);
   const since = unused.map(({ startedAt }) => startedAt).sort()[0];

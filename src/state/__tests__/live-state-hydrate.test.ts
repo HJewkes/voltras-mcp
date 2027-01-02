@@ -23,7 +23,8 @@ import {
 } from '../live-state-hydrate.js';
 import type { LiveState } from '../live-state.js';
 import { ALWAYS_UNKNOWN } from '../replay-unknown.js';
-import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot, type ServerState } from '../server-state.js';
 
 const FIRST = 'cable-chest-press';
 const SECOND = 'cable-row';

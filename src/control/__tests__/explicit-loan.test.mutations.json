@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a handler from any state runs",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "      if (!mayRun) return NO_LOAN;\n",
+      "replace": "",
+      "kills": [
+        "a handler from the server's own state refuses with no loan out",
+        "a handler from the server's own state refuses inside a command, whose own handlers work",
+        "a handler from the server's own state refuses after the command has lost the units"
+      ]
+    },
+    {
+      "name": "units that were kept still work",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "state.lease.isTransferring() ? LEASE_LOST : runHandler",
+      "replace": "false ? LEASE_LOST : runHandler",
+      "kills": [
+        "units kept from a command that is over change nothing, with no loan out or in a later command"
+      ]
+    },
+    {
+      "name": "a release waits for the loan to end",
+      "file": "src/control/release-load.ts",
+      "find": "  const releases = slotsToRelease(state).map((slot) => ({",
+      "replace": "  const releases = (state.lease.isLent() ? [] : slotsToRelease(state)).map((slot) => ({",
+      "kills": ["\"Release load\" works on a loan, and when it was lost: handover begun"]
+    },
+    {
+      "name": "a release needs the lease not to be changing hands",
+      "file": "src/control/release-load.ts",
+      "find": "  const releases = slotsToRelease(state).map((slot) => ({",
+      "replace": "  const releases = (state.lease.isTransferring() ? [] : slotsToRelease(state)).map((slot) => ({",
+      "kills": ["\"Release load\" works on a loan, and when it was lost: handover begun"]
+    }
+  ]
+}

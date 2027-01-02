@@ -15,7 +15,8 @@ import { captureTools, type CapturedTools } from '../../actions/capture-handlers
 import { registerSessionTools } from '../../tools/session-tools.js';
 import * as motorRelease from '../motor-release.js';
 import { BilateralReconciler } from '../bilateral-reconciler.js';
-import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot, type ServerState } from '../server-state.js';
 import { createSlot } from '../slot-manager.js';
 import { saveHeldSets, SET_SAVE_RETRY_MS } from '../unsaved-sets.js';
 

@@ -23,16 +23,16 @@ import {
   type Unfinished,
   type UnfinishedPart,
 } from './unfinished-workout.js';
-import { checkThen, Refusal, report, type WorkoutDeps } from './workout-sessions.js';
+import { checkThen, Refusal, report } from './workout-sessions.js';
 
-export function continueWorkoutCommand({ state }: WorkoutDeps): ControlCommand {
+export function continueWorkoutCommand(): ControlCommand {
   return controlCommand({
     name: 'control.continue_workout',
     path: '/api/control/continue-workout',
     level: 'workout',
     withoutLoan: true,
     input: { id: z.string().min(1) },
-    run: ({ id }) =>
+    run: ({ id }, { state }) =>
       checkThen(planContinue(state, id), (plan) => Promise.resolve(continueWorkout(state, plan))),
   });
 }

@@ -112,7 +112,7 @@ describe('v55 -> v56 migration (VW-1176)', () => {
     const first = await readRows();
     const second = await readRows();
 
-    expect(userVersion()).toBe(58);
+    expect(userVersion()).toBe(59);
     expect(first).toEqual(OLD_ROWS);
     expect(second).toEqual(OLD_ROWS);
     expect(columns()).toEqual(fresh);

@@ -15,7 +15,8 @@ import { captureActionHandlers, type CapturedTools } from '../capture-handlers.j
 import { executeAction, type ActionOutcome } from '../execute.js';
 import { loadConfig } from '../../config.js';
 import { WEEKLY_CHECKIN_KIND } from '../../schemas/profile.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import type { SessionStore } from '../../store/types.js';
 import { BODYWEIGHT_RATE_ADVISORY_CODE } from '../../tools/goal-weekly-review.js';

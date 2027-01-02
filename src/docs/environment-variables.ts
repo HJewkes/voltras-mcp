@@ -336,6 +336,25 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     source: 'src/state/replay-boot.ts',
   },
   {
+    name: 'VMCP_SYNC_SERVER',
+    section: 'Sync',
+    defaultValue: '_unset_',
+    accepts: 'https address',
+    onInvalid: 'turns the feature off',
+    purpose:
+      'The sync server that finished workouts and rigs are sent to and fetched from. Sync is off unless this is set and there is a key file.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_SYNC_KEY_PATH',
+    section: 'Sync',
+    defaultValue: '`~/.voltras/sync-key.json`',
+    accepts: 'file path',
+    onInvalid: 'turns the feature off',
+    purpose: "This computer's key for the sync server. Only you may be able to read the file.",
+    source: CONFIG,
+  },
+  {
     name: 'VMCP_TRUECOACH_USERNAME',
     section: 'TrueCoach',
     defaultValue: '_unset_',

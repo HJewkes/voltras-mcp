@@ -1,0 +1,107 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a schedule row is updated in place",
+      "file": "src/sync/store/plan-writer.ts",
+      "find": "  for (const id of changed) clear.run(id);\n",
+      "replace": "  for (const id of changed) for (const row of now.get(id) ?? []) upsert(db, 'block_schedules', row);\n  return;\n",
+      "kills": [
+        "a pulled plan brings its own schedules where a place in the order is taken, and loses none"
+      ]
+    },
+    {
+      "name": "the calendars of two programs may overlap",
+      "file": "src/sync/store/plan-store.ts",
+      "find": "if (!hasRoom(",
+      "replace": "if (false && !hasRoom(",
+      "kills": [
+        "two programs with the same dates are both kept, and each device asks about the other one, also after a restart"
+      ]
+    },
+    {
+      "name": "a row is taken from another program",
+      "file": "src/sync/store/plan-store.ts",
+      "find": "[...livePlanKeys(body)]).length > 0)",
+      "replace": "[...livePlanKeys(body)]).length < 0)",
+      "kills": [
+        "a pulled plan is set aside when it holds a row of another program, and the row stays there"
+      ]
+    },
+    {
+      "name": "applying a plan marks it",
+      "file": "src/sync/store/plan-store.ts",
+      "find": "    withoutMarking(db, () => writePlan(db, docId, body));",
+      "replace": "    writePlan(db, docId, body);",
+      "kills": ["a pulled plan is stored as it was, down to what was deleted, and is not sent back"]
+    },
+    {
+      "name": "an outside id cannot pass to another row",
+      "file": "src/sync/store/plan-writer.ts",
+      "find": "  if (before !== null) freeExternalIds(db, before, body);\n",
+      "replace": "",
+      "kills": [
+        "a pulled plan can pass an outside id from one row to another, and a row to a new parent"
+      ]
+    },
+    {
+      "name": "a link stays blank when its plan row is back",
+      "file": "src/sync/store/workout-links.ts",
+      "find": "    releaseBlanked(db, entry);\n",
+      "replace": "",
+      "kills": [
+        "a past workout keeps its links through every change of the plan, and is never marked"
+      ]
+    },
+    {
+      "name": "programs that changed places wait for each other for ever",
+      "file": "src/sync/store/plan-store.ts",
+      "find": "calendarsIn(db), waitingIn(db))",
+      "replace": "calendarsIn(db), new Map())",
+      "kills": [
+        "two programs with the same dates do not ask when they only changed places on one device"
+      ]
+    },
+    {
+      "name": "a waiting program is never tried again",
+      "file": "src/sync/engine/owners.ts",
+      "find": "if (document.reason === 'needs_choice') continue;",
+      "replace": "if (document.question !== null) continue;",
+      "kills": ["two programs with the same dates settle by themselves once one of them is moved"]
+    },
+    {
+      "name": "the other plan is not kept",
+      "file": "src/sync/store/plan-answers.ts",
+      "find": "    await store.add(copy.docId, copy.body);\n",
+      "replace": "",
+      "kills": [
+        "a plan changed on two devices can keep both: the other plan becomes one archived program, whoever asks for it"
+      ]
+    },
+    {
+      "name": "two equal plans are a question",
+      "file": "src/sync/plan/choice.ts",
+      "find": "sameValue({ ...one, deleted: [] }, { ...other, deleted: [] })",
+      "replace": "sameValue(one, other)",
+      "kills": [
+        "a plan changed on two devices does not ask when both only deleted the same exercise"
+      ]
+    },
+    {
+      "name": "a deleted row leaves no record",
+      "file": "src/sync/plan/triggers.ts",
+      "find": "DELETE: recordGone }",
+      "replace": "DELETE: () => '' }",
+      "kills": ["the delete records of a program name a planned exercise that the lifter deletes"]
+    },
+    {
+      "name": "the step to schema 59 installs nothing",
+      "file": "src/store/migrations/v59-plan-sync.ts",
+      "find": "    installSyncTriggers(db);\n",
+      "replace": "",
+      "kills": [
+        "v56 -> v57 migration (VW-1304) gives a store from before plans could be sent the triggers that watch them"
+      ]
+    }
+  ]
+}

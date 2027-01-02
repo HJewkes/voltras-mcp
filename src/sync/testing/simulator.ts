@@ -15,6 +15,7 @@ import {
 } from '../workout/schema.js';
 import { liveSets, releaseSet } from '../workout/tombstones.js';
 import { Device, DeviceDied, type RunHook } from './device.js';
+import { type DeviceStore } from './device-store.js';
 import { createMemoryServer } from './memory-server.js';
 import { toNext } from './next-schema.js';
 import { seededRandom, type Random } from './random.js';
@@ -28,6 +29,10 @@ export interface SimulationOptions {
   readonly rightClocks?: boolean;
   /** With `true`, the first device runs the next version of the app from the start. */
   readonly mixedApps?: boolean;
+  /** Makes each device's store; in memory when left out. */
+  readonly makeStore?: () => DeviceStore;
+  /** An empty server; in memory when left out. It must know the devices by their names. */
+  readonly server?: VersionServer;
 }
 
 const HOUR = 3_600_000;
@@ -48,9 +53,11 @@ export class Simulation {
 
   constructor(private readonly options: SimulationOptions) {
     this.random = seededRandom(options.seed);
-    this.server = createMemoryServer({ sha256: options.sha256 });
+    this.server = options.server ?? createMemoryServer({ sha256: options.sha256 });
     const names = ['ipad', 'mac', 'phone'].slice(0, options.devices);
-    this.devices = names.map((name) => new Device(name, this.server, options.sha256));
+    this.devices = names.map(
+      (name) => new Device(name, this.server, options.sha256, options.makeStore?.()),
+    );
     if (options.mixedApps === true) this.devices[0]!.update();
   }
 
@@ -110,7 +117,7 @@ export class Simulation {
   }
 
   private editSomething(device: Device): void {
-    const docIds = [...device.store.workouts()].filter(([, body]) => !body.deleted);
+    const docIds = [...device.store.documents()].filter(([, body]) => !body.deleted);
     if (docIds.length === 0) return;
     const [docId, body] = this.random.pick(docIds) as [string, WorkoutContents];
     const set = body.sets.length > 0 ? this.random.pick(body.sets) : undefined;
@@ -145,7 +152,7 @@ export class Simulation {
   }
 
   private moveSet(device: Device, docId: string, set: WorkoutSet): void {
-    const others = [...device.store.workouts()].filter(
+    const others = [...device.store.documents()].filter(
       ([id, body]) => !body.deleted && id !== docId,
     );
     if (others.length === 0) return;
@@ -156,7 +163,7 @@ export class Simulation {
 
   private deleteWorkout(device: Device, docId: string): void {
     const at = this.clock(device);
-    const ids = [...liveSets(device.store.workouts().get(docId)!).keys()];
+    const ids = [...liveSets(device.store.documents().get(docId)!).keys()];
     device.store.edit(docId, (body) => {
       const deletedSets = [...body.deletedSets, ...ids.map((id) => ({ id, deletedAt: at }))];
       const gone = { deleted: true, deletedAt: at, deletedSets } as const;
@@ -253,9 +260,9 @@ export class Simulation {
 
   private editDuringSync(device: Device, hook: RunHook): void {
     // The lifter's own write is no step of the run.
-    device.store.onStep = () => undefined;
+    device.watch(() => undefined);
     this.editSomething(device);
-    device.store.onStep = hook;
+    device.watch(hook);
   }
 
   private note(device: Device, text: string): void {
@@ -272,7 +279,9 @@ export class Simulation {
       const { store, name } = device;
       const lost = [...this.finished].filter((id) => !sets.includes(id));
       const marked = store.markedDocuments();
-      const parked = store.parkedDocuments().map(({ docId, reason }) => `${docId} (${reason})`);
+      const parked = store.parked
+        .parkedDocuments()
+        .map(({ docId, reason }) => `${docId} (${reason})`);
       return [
         ...lost.map((id) => `${name} lost ${id}`),
         ...(new Set(sets).size < sets.length ? [`${name} holds a set twice`] : []),
@@ -289,11 +298,11 @@ export class Simulation {
 }
 
 const setsOf = (device: Device): string[] =>
-  [...device.store.workouts().values()].flatMap((body) => [...liveSets(body).keys()]);
+  [...device.store.documents().values()].flatMap((body) => [...liveSets(body).keys()]);
 
 /** Everything a device holds, as one text. */
 export function contentsOf(device: Device): string {
-  const workouts = [...device.store.workouts()];
+  const workouts = [...device.store.documents()];
   return canonicalJson(
     Object.fromEntries(workouts.map(([id, body]) => [id, arrangeWorkout(body)])),
   );

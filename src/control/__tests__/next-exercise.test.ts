@@ -26,7 +26,7 @@ let calls: string[];
 beforeEach(async () => {
   bench = await setUpBench();
   calls = [];
-  next = createNextExercise(bench.deps);
+  next = createNextExercise();
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);
   await planLift(bench.state, 'day-a', FLY, 2);
   await planLift(bench.state, 'day-a', ROW, 3);
@@ -83,8 +83,8 @@ function failRightOnce(): void {
 describe('next exercise', () => {
   it('moves both units to the lift the snapshot shows, and says the load was not changed', async () => {
     await openBoth();
-    expect(await next.read()).toEqual({ id: FLY, name: expect.any(String) as string });
-    const unit = { exerciseId: FLY, exerciseName: (await next.read())!.name };
+    expect(await next.read(bench.state)).toEqual({ id: FLY, name: expect.any(String) as string });
+    const unit = { exerciseId: FLY, exerciseName: (await next.read(bench.state))!.name };
     const report = await tap(FLY);
     expect(report).toMatchObject({ outcome: 'ok', command: 'control.next_exercise' });
     expect((report as { result: unknown }).result).toEqual({
@@ -211,7 +211,7 @@ describe('two units that differ', () => {
     ];
     const half = { outcome: 'failed', error: 'half_moved', result: { units } };
     expect(await tap(FLY)).toMatchObject(half);
-    expect(await next.read()).toMatchObject({ id: FLY });
+    expect(await next.read(bench.state)).toMatchObject({ id: FLY });
     const freshness = screen();
     expect(await tap(FLY, { freshness })).toMatchObject({ outcome: 'ok' });
     // The first unit did not move this time, so only the compared id stops the double tap.
@@ -231,7 +231,7 @@ describe('two units that differ', () => {
   it('are left alone when the coach set them apart, and the snapshot offers nothing', async () => {
     await openBoth();
     await point('left', FLY);
-    expect(await next.read()).toBeNull();
+    expect(await next.read(bench.state)).toBeNull();
     await refuses(FLY, 'units_differ');
   });
 
@@ -239,7 +239,7 @@ describe('two units that differ', () => {
     await planLift(bench.state, 'day-b', PRESS, 0);
     await open('left');
     await open('right', PRESS, null);
-    expect(await next.read()).toMatchObject({ id: FLY });
+    expect(await next.read(bench.state)).toMatchObject({ id: FLY });
     const { sessionId } = bench.live('right').session!;
     const link = { sessionId, workoutTemplateId: 'day-b' };
     await bench.deps.handlers['plan.attach_to_session'](link);
@@ -253,7 +253,7 @@ describe('what comes next', () => {
     await planLift(bench.state, 'day-a', PRESS, 2);
     await planLift(bench.state, 'day-a', BARBELL, 3);
     await planLift(bench.state, 'day-a', FLY, 4);
-    expect(await next.read()).toMatchObject({ id: FLY });
+    expect(await next.read(bench.state)).toMatchObject({ id: FLY });
     await refuses(BARBELL, 'next_changed');
   });
 
@@ -297,7 +297,9 @@ describe('what comes next', () => {
 describe('the snapshot', () => {
   it('carries the lift a tap would move to, and null when a tap would be refused', async () => {
     const { state } = bench;
-    state.control = createDashboardControl(state.config, state, [next.command], next.read);
+    state.control = createDashboardControl(state.config, state, [next.command], () =>
+      next.read(state),
+    );
     const server = await startDashboardServer({ port: 0, state });
     const read = async (): Promise<unknown> => {
       const response = await fetch(`http://127.0.0.1:${server.port}/api/snapshot`);
@@ -306,7 +308,7 @@ describe('the snapshot', () => {
     try {
       expect(await read()).toBeNull();
       await openBoth();
-      expect(await read()).toEqual(await next.read());
+      expect(await read()).toEqual(await next.read(bench.state));
       expect(await read()).toMatchObject({ id: FLY });
     } finally {
       await server.close();

@@ -163,23 +163,105 @@ export function setMedianRomM(set: PositionScaledSet): number | undefined {
  * admit the next one.
  */
 export function clusterSetsByRom(observations: readonly SetRomObservation[]): SetupCluster[] {
-  const clusters: SetupCluster[] = [];
-  const members: number[][] = [];
-  for (const obs of observations) {
-    const index = nearestClusterIndex(
+  return growClusters([], observations, 0);
+}
+
+/** A cluster with the medians its centre is worked out from. */
+interface GrowingCluster extends SetupCluster {
+  roms: number[];
+}
+
+/** Adds `observations` to `clusters` one by one. The first new cluster gets `nextIndex`. */
+function growClusters(
+  clusters: GrowingCluster[],
+  observations: readonly SetRomObservation[],
+  nextIndex: number,
+): SetupCluster[] {
+  for (const { setId, medianRomM } of observations) {
+    const at = nearestClusterIndex(
       clusters.map((c) => c.centreRomM),
-      obs.medianRomM,
+      medianRomM,
     );
-    if (index === undefined) {
-      clusters.push({ index: clusters.length, centreRomM: obs.medianRomM, setIds: [obs.setId] });
-      members.push([obs.medianRomM]);
-      continue;
+    if (at === undefined) {
+      const index = nextIndex++;
+      clusters.push({ index, centreRomM: medianRomM, setIds: [setId], roms: [medianRomM] });
+    } else {
+      addToCluster(clusters[at], setId, medianRomM);
     }
-    clusters[index].setIds.push(obs.setId);
-    members[index].push(obs.medianRomM);
-    clusters[index].centreRomM = median(members[index])!;
   }
-  return clusters;
+  return clusters.map(({ index, centreRomM, setIds }) => ({ index, centreRomM, setIds }));
+}
+
+function addToCluster(cluster: GrowingCluster, setId: string, medianRomM: number): void {
+  cluster.setIds.push(setId);
+  cluster.roms.push(medianRomM);
+  cluster.centreRomM = median(cluster.roms)!;
+}
+
+/**
+ * Cluster one body side, without moving a name the lifter gave.
+ *
+ * An index is an ordinal, so a set that arrives late but was done early can renumber every cluster
+ * after it, and a confirmed name would then sit on another bench (VW-1304). When clustering from
+ * the start would move a set into or out of a confirmed setup, the grouping the sets already have
+ * is kept. A set from before the last grouped one then stays without a setup; a later one is
+ * added, as closing it would have done.
+ */
+function clusterKeepingNames(
+  key: SetupClusterKey,
+  sets: readonly StoredSet[],
+  live: readonly StoredExerciseSetup[],
+): SetupCluster[] {
+  const observations = romObservations(sets);
+  const fresh = clusterSetsByRom(observations);
+  const grouping = groupingOf(key, sets, live);
+  if (!movesConfirmed(fresh, grouping)) return fresh;
+  const { setups, indexOfSet } = grouping;
+  const kept = new Map<number, GrowingCluster>();
+  for (const { setId, medianRomM } of observations) {
+    const index = indexOfSet.get(setId);
+    if (index === undefined) continue;
+    const cluster = kept.get(index) ?? { index, centreRomM: 0, setIds: [], roms: [] };
+    addToCluster(cluster, setId, medianRomM);
+    kept.set(index, cluster);
+  }
+  const last = observations.map(({ setId }) => indexOfSet.has(setId)).lastIndexOf(true);
+  const later = observations.slice(last + 1);
+  return growClusters([...kept.values()], later, Math.max(...setups.keys()) + 1);
+}
+
+/** The setups one body side has now, and the sets in each. */
+interface Grouping {
+  /** By index. */
+  setups: ReadonlyMap<number, StoredExerciseSetup>;
+  indexOfSet: ReadonlyMap<string, number>;
+}
+
+function groupingOf(
+  key: SetupClusterKey,
+  sets: readonly StoredSet[],
+  live: readonly StoredExerciseSetup[],
+): Grouping {
+  const prefix = setupRowId(key, 0).slice(0, -1);
+  const mine = live.filter(({ id }) => id.startsWith(prefix));
+  const setups = new Map(mine.map((setup) => [Number(setup.id.slice(prefix.length)), setup]));
+  const indexOfId = new Map([...setups].map(([index, { id }]) => [id, index]));
+  const indexOfSet = new Map<string, number>();
+  for (const { id, setupId } of sets) {
+    const index = setupId === undefined ? undefined : indexOfId.get(setupId);
+    if (index !== undefined) indexOfSet.set(id, index);
+  }
+  return { setups, indexOfSet };
+}
+
+function movesConfirmed(fresh: readonly SetupCluster[], { setups, indexOfSet }: Grouping): boolean {
+  const isConfirmed = (index: number): boolean => setups.get(index)?.confirmedAt !== undefined;
+  return fresh.some(({ index, setIds }) =>
+    setIds.some((setId) => {
+      const now = indexOfSet.get(setId);
+      return now !== undefined && now !== index && (isConfirmed(now) || isConfirmed(index));
+    }),
+  );
 }
 
 /**
@@ -238,6 +320,7 @@ export async function inferExerciseSetups(
   key: { userId: string; exerciseId: string },
 ): Promise<SetupInferenceSummary> {
   const sets = await store.getSetsForExercise({ ...key, purpose: ['working'] });
+  const live = await store.listExerciseSetups(key);
   const now = new Date().toISOString();
   const summary: SetupInferenceSummary = {
     exerciseId: key.exerciseId,
@@ -246,7 +329,8 @@ export async function inferExerciseSetups(
     setsStamped: 0,
   };
   for (const [side, bucket] of groupBySide(sets)) {
-    for (const cluster of clusterSetsByRom(romObservations(bucket))) {
+    const clusters = clusterKeepingNames(sideKey(key, side), bucket, live);
+    for (const cluster of clusters) {
       const setup = await persistSetup(store, sideKey(key, side), cluster, now);
       summary.setups.push(setup);
       summary.setsStamped += cluster.setIds.length;
@@ -254,8 +338,9 @@ export async function inferExerciseSetups(
         await store.stampSetSetup(setId, setup.id);
       }
     }
+    await unstampOthers(store, bucket, clusters);
   }
-  await retireSupersededSetups(store, key, new Set(summary.setups.map((s) => s.id)), now);
+  await retireSupersededSetups(store, live, new Set(summary.setups.map((s) => s.id)), now);
   return summary;
 }
 
@@ -311,13 +396,25 @@ async function persistSetup(
  */
 async function retireSupersededSetups(
   store: ExerciseSetupStore,
-  key: { userId: string; exerciseId: string },
+  live: readonly StoredExerciseSetup[],
   liveIds: ReadonlySet<string>,
   now: string,
 ): Promise<void> {
-  for (const setup of await store.listExerciseSetups(key)) {
+  for (const setup of live) {
     if (liveIds.has(setup.id)) continue;
     await store.putExerciseSetup({ ...setup, retiredAt: now });
+  }
+}
+
+/** A set that no longer measures a travel, or has changed side, leaves the setup it was in. */
+async function unstampOthers(
+  store: ExerciseSetupStore,
+  sets: readonly StoredSet[],
+  clusters: readonly SetupCluster[],
+): Promise<void> {
+  const grouped = new Set(clusters.flatMap(({ setIds }) => setIds));
+  for (const { id, setupId } of sets) {
+    if (setupId !== undefined && !grouped.has(id)) await store.stampSetSetup(id, null);
   }
 }
 

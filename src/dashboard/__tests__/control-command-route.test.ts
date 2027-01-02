@@ -19,7 +19,8 @@ import {
   type CommandResult,
   type ControlCommand,
 } from '../../control/run-command.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { startRemoteListener } from '../remote/listener.js';
 import { PairedDevices, type DeviceKind } from '../remote/paired-devices.js';
 import { PairingCodes } from '../remote/pairing-codes.js';

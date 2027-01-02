@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the reps are written in a transaction of their own",
+      "file": "src/sync/store/workout-store.ts",
+      "find": "  protected idsIn(db: SqlDriver): string[] {",
+      "replace": "  override async apply(pulled: PulledDocument<WorkoutBody>): Promise<ApplyOutcome> {\n    await this.run((db) => {\n      for (const set of liveSets(pulled.body).values()) {\n        db.prepare('DELETE FROM reps WHERE set_id = ?').run(set.row.id);\n        for (const rep of set.reps) {\n          db.prepare('INSERT INTO reps (id, set_id, rep_index, payload) VALUES (?, ?, ?, ?)').run(\n            rep.id, set.row.id, rep.rep_index, rep.payload);\n        }\n      }\n    });\n    return super.apply(pulled);\n  }\n\n  protected idsIn(db: SqlDriver): string[] {",
+      "kills": [
+        "applying a pulled workout leaves the store exactly as it was, whichever write fails"
+      ]
+    },
+    {
+      "name": "the version being sent is not kept",
+      "file": "src/sync/store/sync-state.ts",
+      "find": "  if (version === null) return;\n",
+      "replace": "  if (version !== null) return;\n  if (version === null) return;\n",
+      "kills": [
+        "an answer that was lost, then a restart, then an undo ends with the undo on both devices when the app died"
+      ]
+    },
+    {
+      "name": "a practice workout has a body",
+      "file": "src/sync/store/workout-reader.ts",
+      "find": "return held && sendable === undefined ? null :",
+      "replace": "return held && sendable === undefined && docId === '' ? null :",
+      "kills": [
+        "what may leave this device has no body for a practice workout, until a real set was taken out of it"
+      ]
+    },
+    {
+      "name": "a forgotten set is not sent again",
+      "file": "src/sync/store/kind-store.ts",
+      "find": "if (resend || holdsMore)",
+      "replace": "if (resend)",
+      "kills": [
+        "applying a pulled workout keeps a set that the document forgot, and sends the workout again"
+      ]
+    },
+    {
+      "name": "a waiting link is never joined",
+      "file": "src/sync/store/workout-store.ts",
+      "find": "state.withoutMarking(db, () => joinWaitingLinks(db))",
+      "replace": "state.withoutMarking(db, () => undefined)",
+      "kills": [
+        "plan links wait for a plan that has not arrived, and join it without marking the workout"
+      ]
+    },
+    {
+      "name": "a set taken over is called deleted in its old workout",
+      "file": "src/sync/store/workout-store.ts",
+      "find": "if (!ids.has(id)) remove.run",
+      "replace": "if (!ids.has(id) && id === '') remove.run",
+      "kills": [
+        "ids that clash move a set over when told to, without calling it deleted in the old workout"
+      ]
+    },
+    {
+      "name": "applying marks the workout",
+      "file": "src/sync/store/sync-state.ts",
+      "find": "  db.exec('DELETE FROM sync_marks');\n  const insert",
+      "replace": "  return result;\n  const insert",
+      "kills": [
+        "applying a pulled workout marks nothing, and leaves the marks of other workouts as they were",
+        "applying a pulled workout leaves the store exactly as it was, whichever write fails"
+      ]
+    }
+  ]
+}
