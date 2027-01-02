@@ -6,6 +6,7 @@
 import { z } from 'zod';
 
 import { MOVEMENTS } from '../coaching/types.js';
+import { TITAN_MUSCLE_GROUPS } from '../exercises/muscle-map.js';
 import { COMMITMENT_WEEKDAYS } from './accountability.js';
 import { IdSchema } from './common.js';
 
@@ -46,5 +47,49 @@ export const PlanBlockAnswerDraftInput = z
     answer: z.enum(['accepted', 'declined']),
     programId: IdSchema.optional(),
     name: z.string().min(1).optional(),
+  })
+  .strict();
+
+const ReportInput = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.literal('joint'),
+      on: LocalDate.optional(),
+      exerciseId: IdSchema,
+      sharp: z.boolean(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.enum(['dislike', 'swap_request']),
+      on: LocalDate.optional(),
+      exerciseId: IdSchema,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('recovery'),
+      on: LocalDate.optional(),
+      muscle: z.enum(TITAN_MUSCLE_GROUPS),
+      value: z.enum(['recovered_early', 'recovered_on_time', 'still_sore']),
+    })
+    .strict(),
+]);
+
+export const PlanWeekReviewInput = z
+  .object({
+    gear: GearInput.optional(),
+    avoid: z.array(z.enum(MOVEMENTS)).optional(),
+    sessionMinutes: z.number().int().min(10).max(240).optional(),
+    weekdays: z.array(z.enum(COMMITMENT_WEEKDAYS)).min(1).optional(),
+    reports: z.array(ReportInput).optional(),
+  })
+  .strict();
+
+export const PlanWeekAnswerChangeInput = z
+  .object({
+    key: z.string().min(1),
+    basedOn: z.string().min(1),
+    answer: z.enum(['accepted', 'declined']),
   })
   .strict();

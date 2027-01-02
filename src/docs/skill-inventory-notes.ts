@@ -520,6 +520,16 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'The lifter answers a draft they have seen',
     rule: 'Never accept for them. `AVOID_NOT_ASKED` and `DRAFT_OUT_OF_DATE` both mean draft again and show the new one',
   },
+  'plan.week.review': {
+    job: 'planWrite',
+    when: 'A training week is done, or a planned day was missed',
+    rule: 'Ask about pain and recovery first, and send only what they said. Offer each change with its reason and `ifDeclined`. No answer means the plan stands',
+  },
+  'plan.week.answer_change': {
+    job: 'planWrite',
+    when: 'The lifter says yes or no to one offered change',
+    rule: 'One change a call, never answered for them. `refused` carries the new review: show that offer and ask again',
+  },
   'plan.exercise.confirm_load': {
     job: 'planWrite',
     when: 'An old planned weight never said what it counts',

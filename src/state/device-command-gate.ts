@@ -79,6 +79,8 @@ export const DEVICE_COMMANDS: Readonly<Record<WriteToolName, boolean>> = {
   'plan.block.schedule': false,
   'plan.block.draft': false,
   'plan.block.answer_draft': false,
+  'plan.week.review': false,
+  'plan.week.answer_change': false,
   'plan.week.create': false,
   'plan.week.update': false,
   'plan.week.skip': false,
