@@ -73,6 +73,9 @@ const forget = (item: DeletedItem, workout: string, itemId: string): string =>
      WHERE kind = '${WORKOUT_KIND}' AND doc_id = ${workout}
        AND item = '${item}' AND item_id = ${itemId};`;
 
+const WAS_SENT = `EXISTS (SELECT 1 FROM sync_docs
+    WHERE kind = '${WORKOUT_KIND}' AND doc_id = OLD.id)`;
+
 /** The row is already gone here, so the sets it had are read from `sets`, which outlives it. */
 const RECORD_WORKOUT_GONE = `INSERT INTO sync_deletions ${DELETION_COLUMNS}
     VALUES ('${WORKOUT_KIND}', OLD.id, 'document', OLD.id, ${NOW})
@@ -115,7 +118,8 @@ const LINK_CHANGED = [
 const TABLES: Readonly<Record<WorkoutTable, TableTriggers>> = {
   sessions: {
     workoutsOf: (row) => `${row}.id`,
-    when: { DELETE: 'OLD.ended_at IS NOT NULL' },
+    // Of a practice workout that never left this device, nobody has to hear.
+    when: { DELETE: `OLD.ended_at IS NOT NULL AND (OLD.source <> 'mock' OR ${WAS_SENT})` },
     also: { INSERT: forget('document', 'NEW.id', 'NEW.id'), DELETE: RECORD_WORKOUT_GONE },
   },
   sets: {

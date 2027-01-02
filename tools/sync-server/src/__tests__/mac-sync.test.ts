@@ -241,6 +241,7 @@ describe('a finished workout', () => {
     const tools = captureTools(state, [registerSessionTools]);
     await tools.get('session.start')!.handler({ exerciseName: 'Cable Row' });
     const { sessionId } = state.slots.get(PRIMARY_SLOT)!.live.session!;
+    await state.store.putSet(madeUpSet(`${sessionId}-set`, sessionId, hoursAgo(0)));
 
     await tools.get('session.end')!.handler({});
 
@@ -264,6 +265,7 @@ describe('a finished workout', () => {
     const nudge = vi.spyOn(state.sync!, 'nudge');
     const startedAt = hoursAgo(9);
     await state.store.putSession({ id: 'stale', startedAt });
+    await state.store.putSet(madeUpSet('stale-set', 'stale', startedAt));
     const { live } = state.slots.get(PRIMARY_SLOT)!;
     live.startSession({ sessionId: 'stale', startedAt, setIds: [] } as never);
 

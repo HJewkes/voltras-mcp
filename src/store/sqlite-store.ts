@@ -3351,6 +3351,8 @@ interface TransactionFrame {
 
 /** What the store and every store its transactions hand out have in common. */
 interface SharedConnection {
+  /** See `markNewSessionsAsPractice`. */
+  newSessionSource: 'local' | 'mock';
   readonly driver: SqlDriver;
   depth: number;
   /** The innermost open caller transaction. */
@@ -3823,8 +3825,8 @@ const PUT_SESSION_SQL = `
   INSERT INTO sessions
     (id, started_at, ended_at, exercise_id, exercise_name, notes, lifter, diet_phase,
      pre_session_carbs_level, pre_session_carbs_hours_since_meal, catalog_version, kind,
-     closed_by)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     closed_by, source)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(id) DO UPDATE SET
     started_at = excluded.started_at,
     ended_at = COALESCE(sessions.ended_at, excluded.ended_at),
@@ -4067,6 +4069,7 @@ export class SqliteSessionStore implements SessionStore {
       return new SqliteSessionStore({
         driver: db,
         depth: 0,
+        newSessionSource: 'local',
         open: undefined,
         queue: Promise.resolve(),
         waiting: new Set(),
@@ -4090,7 +4093,16 @@ export class SqliteSessionStore implements SessionStore {
     }
   }
 
+  /**
+   * Every session started from here on was made on practice units, whatever makes it. It keeps that
+   * mark for good, so that it never syncs, also after a later start with real units (VW-1304).
+   */
+  markNewSessionsAsPractice(): void {
+    this.shared.newSessionSource = 'mock';
+  }
+
   async putSession(s: StoredSession): Promise<void> {
+    // source is stamped once too: a session started on practice units stays a practice one.
     // catalog_version and kind are deliberately outside the ON CONFLICT UPDATE
     // SET below: both are stamped once at session.start, and every re-put path
     // (session.end, the guided-load reap) rebuilds the row from LIVE state,
@@ -4132,6 +4144,7 @@ export class SqliteSessionStore implements SessionStore {
           s.catalogVersion ?? null,
           s.kind ?? null,
           s.closedBy ?? null,
+          this.shared.newSessionSource,
           phase,
         );
     });

@@ -27,12 +27,21 @@ export interface EffortRows {
 /**
  * True for a finished workout that may leave this device. One done wholly on practice units may not,
  * unless a set was taken out of it: it held a real one then, and others have to hear of the delete.
+ *
+ * A workout that was started on practice units (`source` is `mock`) needs more: a set from a real
+ * unit, as when the app was switched over during it, or that the server has it already. A set typed
+ * in by hand proves nothing there.
  */
-export const IS_SENDABLE = `sessions.ended_at IS NOT NULL AND (
+export const IS_SENDABLE = `sessions.ended_at IS NOT NULL AND CASE WHEN sessions.source = 'mock' THEN
+  EXISTS (SELECT 1 FROM sets
+           WHERE session_id = sessions.id AND source <> 'mock' AND capture IS NOT 'logged')
+  OR EXISTS (SELECT 1 FROM sync_docs WHERE kind = '${WORKOUT_KIND}' AND doc_id = sessions.id)
+ELSE
   NOT EXISTS (SELECT 1 FROM sets WHERE session_id = sessions.id)
   OR EXISTS (SELECT 1 FROM sets WHERE session_id = sessions.id AND source <> 'mock')
   OR EXISTS (SELECT 1 FROM sync_deletions
-              WHERE kind = '${WORKOUT_KIND}' AND doc_id = sessions.id AND item = 'set'))`;
+              WHERE kind = '${WORKOUT_KIND}' AND doc_id = sessions.id AND item = 'set')
+END`;
 
 /** The workout to send, or `null` when there is none: unknown, unfinished or practice only. */
 export function readSendable(db: SqlDriver, effort: EffortRows, docId: string): WorkoutBody | null {
