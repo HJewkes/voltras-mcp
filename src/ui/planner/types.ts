@@ -48,7 +48,7 @@ export type ReadLbs = ScaledLbs & ReadAs;
 
 type WithReading<L> = L extends ScaledLbs ? L & ReadAs : L;
 
-/** The lifter set this number, so no lifted sets stand behind it. */
+/** A number written in the plan, or set by the lifter, with no lifted sets on record behind it. */
 export type ChosenLoad = ReadLbs & { readonly kind: 'chosen' };
 
 /** An older plan row with a number and no word on what it counts. Never shown as a plain load. */
@@ -57,11 +57,16 @@ export interface UnclearLoad {
   readonly lbs: number;
 }
 
+/** The plan holds no number, and nobody said to find one. */
+export interface NotSetLoad {
+  readonly kind: 'not_set';
+}
+
 /**
  * A planned load. `known` and `chosen` are settled. `projected` is an estimate and is always shown
- * as one. `find_it`, `after_week_one` and `held` have no number.
+ * as one. `find_it`, `after_week_one`, `held` and `not_set` have no number.
  */
-export type PlanLoad = WithReading<Load> | ChosenLoad | UnclearLoad;
+export type PlanLoad = WithReading<Load> | ChosenLoad | UnclearLoad | NotSetLoad;
 
 // --- lifts ---
 
@@ -127,10 +132,10 @@ export type DayStatus = 'done' | 'today' | 'missed' | 'skipped' | 'planned';
 export interface PlanDay {
   readonly dayId: string;
   readonly name: string;
-  /** The day it is on now. */
-  readonly on: string;
+  /** The day it is on now. `null`: the plan gives it no day. */
+  readonly on: string | null;
   /** The day the plan first gave it. It differs from `on` once the day has moved. */
-  readonly plannedOn: string;
+  readonly plannedOn: string | null;
   readonly status: DayStatus;
   readonly lifts: readonly PlanLift[];
   /** An estimate for a planned day, the real length for a done one. `null`: not known. */
@@ -158,7 +163,8 @@ export type BlockStatus = 'done' | 'now' | 'next';
 export interface BlockSummary {
   readonly blockId: string;
   readonly name: string;
-  readonly goal: BlockGoal;
+  /** `null`: nobody said, as on an imported block. */
+  readonly goal: BlockGoal | null;
   readonly startsOn: string;
   readonly endsOn: string;
   readonly status: BlockStatus;

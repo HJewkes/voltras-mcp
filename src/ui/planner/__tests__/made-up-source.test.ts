@@ -61,6 +61,7 @@ describe('the made-up year', () => {
     const lifts = [...workout!.lifts, ...weeks.flatMap((w) => w.days.flatMap((d) => d.lifts))];
     const reads = new Set(lifts.flatMap(({ load }) => ('reads' in load ? [load.reads] : [])));
     expect(reads).toEqual(new Set(['each_unit', 'bar_total', 'each_dumbbell']));
+    expect(workout!.lifts.map(({ load }) => load.kind)).toEqual(Array(5).fill('known'));
   });
 
   it('comes back from a break at 80% with no dumbbells', async () => {
