@@ -20,7 +20,11 @@ class FakeUnit {
   motorState: Motor = 'unloaded';
   /** What the unit itself holds, which the client learns only from a report. */
   holds: 'engaged' | 'released' = 'released';
+  /** The client repeats it to each new listener, however old it is. */
+  lastReport: 'engaged' | 'released' = 'released';
   isSilent = false;
+  isRecording = false;
+  device: ReturnType<LeavingUnit['live']['snapshotDevice']> = { weightLbs: 40 };
   askError: Error | null = null;
   onAsk: () => Promise<void> = async () => undefined;
   readonly settings = new Set<SettingsListener>();
@@ -28,7 +32,7 @@ class FakeUnit {
   readonly slot: LeavingUnit & { set?: object };
 
   constructor(
-    readonly id: string,
+    public id: string,
     readonly slotId: string,
     readonly log: string[],
   ) {
@@ -43,7 +47,7 @@ class FakeUnit {
             : () => void log.push(`${slotId} ${String(key)}`),
       }) as unknown as LeavingUnit['client'],
       live: {
-        snapshotDevice: () => ({ weightLbs: 40 }),
+        snapshotDevice: () => this.device,
         snapshotSet: () => this.slot.set,
       },
     };
@@ -77,7 +81,9 @@ class FakeUnit {
 function fakeClient(unit: FakeUnit) {
   return {
     isRowingActive: false,
-    isRecording: false,
+    get isRecording() {
+      return unit.isRecording;
+    },
     guidedLoadState: { phase: 'idle' },
     get isConnected() {
       return unit.connected;
@@ -91,7 +97,7 @@ function fakeClient(unit: FakeUnit) {
     refreshDeviceState: () => unit.ask(),
     onSettingsUpdate: (listener: SettingsListener) => {
       unit.settings.add(listener);
-      listener({ motorState: 'released' });
+      listener({ motorState: unit.lastReport });
       return () => unit.settings.delete(listener);
     },
     onConnectionStateChange: (listener: LinkListener) => {
@@ -411,6 +417,63 @@ describe('coming back', () => {
     expect(readSlotLoadState(app.left.slot)).toBe('unknown');
   });
 
+  test('a lost unit that was recording still counts as loaded', async () => {
+    const app = setUp();
+    app.left.isRecording = true;
+    app.leaving.start();
+    app.leave();
+    app.left.drop();
+
+    app.comeBack();
+    await wait(100);
+
+    expect(readSlotLoadState(app.left.slot)).toBe('unknown');
+  });
+
+  test('an old report repeated by the client says nothing new', async () => {
+    const app = setUp();
+    app.left.lastReport = 'engaged';
+    app.leaving.start();
+    app.leave();
+    app.left.drop();
+
+    app.comeBack();
+    await wait(100);
+
+    expect(app.left.slot.loadUncertainty).toBeUndefined();
+  });
+
+  test('another unit on the slot does not answer for the one that was there', async () => {
+    const app = setUp();
+    app.leaving.start();
+    app.leave();
+    app.left.id = 'unit-c';
+
+    app.comeBack();
+    await wait(2_000);
+
+    expect(app.leaving.current()?.units).toMatchObject([
+      { deviceId: 'unit-a', answer: 'lost', load: 'unknown' },
+      { deviceId: 'unit-b', answer: 'answered' },
+      { deviceId: 'unit-c', answer: 'answered', lastSeen: null },
+    ]);
+  });
+
+  test.each([
+    ['its mode does not load by weight', { weightLbs: 40, trainingMode: 'Damper' }, null],
+    ['its settings are from an earlier link', { weightLbs: 40, isStale: true }, null],
+    ['it never said', {}, null],
+    ['it trains with a weight', { weightLbs: 40, trainingMode: 'Weight Training' }, 40],
+  ])('the last seen weight when %s', (_when, device, weightLbs) => {
+    const app = setUp();
+    app.left.device = device;
+    app.leaving.start();
+
+    app.leave();
+
+    expect(app.unit('left')?.lastSeen?.weightLbs).toBe(weightLbs);
+  });
+
   test('an older doubt about the load is left for the engine to settle', async () => {
     const app = setUp();
     const older = {
@@ -461,8 +524,8 @@ describe('a connect that was running', () => {
     const app = setUp({ runningConnect: () => running });
     app.left.connected = false;
     app.left.motorState = 'unknown';
-    app.leaving.start();
-    return { app, settle: settle! };
+    const stop = app.leaving.start();
+    return { app: { ...app, stop }, settle: settle! };
   }
 
   test('does not hold up the other unit, and is asked before it is shown', async () => {
@@ -497,6 +560,20 @@ describe('a connect that was running', () => {
     await wait(2_000);
 
     expect(app.unit('left')?.answer).toBe('answered');
+  });
+
+  test('one that ends after the app part was stopped is not followed', async () => {
+    const { app, settle } = connecting();
+    app.leave();
+    app.comeBack();
+    await wait(2_000);
+    app.stop();
+
+    app.left.connected = true;
+    settle.resolve();
+    await wait(2_000);
+
+    expect(app.count('left asked')).toBe(0);
   });
 
   test('one that failed leaves the unit out', async () => {
@@ -562,12 +639,31 @@ describe('leaving and coming back quickly', () => {
     app.left.report('released');
     await wait(0);
     expect(app.unit('left')?.answer).toBe('asking');
+    await wait(1_000);
+    expect(app.count('appReturned')).toBe(0);
     writes[1]!();
     await wait(0);
     app.left.report('released');
     await wait(0);
 
     expect(app.unit('left')?.answer).toBe('answered');
+  });
+
+  test('a queued report after the second return does not count', async () => {
+    const app = setUp();
+    app.left.isSilent = true;
+    app.leaving.start();
+    app.leave();
+    app.comeBack();
+    await wait(100);
+    app.left.onAsk = () => new Promise(() => undefined);
+    app.leave();
+    app.comeBack();
+
+    app.left.report('released');
+    await wait(0);
+
+    expect(app.unit('left')?.answer).toBe('asking');
   });
 
   test('a report taken in just as the app goes and returns does not count', async () => {
@@ -680,6 +776,7 @@ describe('the report', () => {
 
   test('once stopped, nothing follows the units or lets commands run', async () => {
     const app = setUp();
+    app.left.isSilent = true;
     const stop = app.leaving.start();
     app.leave();
     app.comeBack();
