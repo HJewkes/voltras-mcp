@@ -19,6 +19,7 @@ const SHORT: Readonly<Record<string, (lifted: Lifted) => string>> = {
   return_holds: SAME,
   load_last_working_sets: () => 'From your last time.',
   load_last_block: () => 'From your last block.',
+  load_light_for_fewer_reps: () => 'Light on purpose, for fewer reps.',
   load_weekly_step: () => 'One step up.',
   load_find_it: () => "You'll find the weight.",
   return_finds_weight: () => 'Find the weight again.',
@@ -41,6 +42,10 @@ const SHORT: Readonly<Record<string, (lifted: Lifted) => string>> = {
   swap_joint: () => 'The old lift bothered a joint.',
   swap_dislike: () => 'You do not like the old lift.',
   swap_stall: () => 'The old lift stopped going up.',
+  offer_light_block: () => 'Many hard blocks in a row.',
+  offer_priority: () => 'First for a while now.',
+  offer_more_days: () => 'You keep to your days.',
+  offer_fewer_days: () => 'You missed some days.',
   swapped_today: () => 'Swapped for today.',
 };
 

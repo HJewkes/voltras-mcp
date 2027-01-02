@@ -658,6 +658,11 @@ export type BuildAnswer =
     }
   | { readonly kind: 'approve_draft' };
 
+/** `change_priority` is shown only: the rollover cannot take it as a choice yet (VW-1300). */
+export type TakenOffer =
+  | { readonly kind: 'light_block' }
+  | { readonly kind: 'days'; readonly to: number };
+
 export type ReviewAnswer =
   /** `basedOn` is the change's own. If the plan moved on since, the answer is refused. */
   | {
@@ -675,6 +680,11 @@ export type ReviewAnswer =
       readonly week: number;
       readonly seen: readonly { readonly key: string; readonly basedOn: string }[];
     }
+  /**
+   * Says yes to an offer on the next block. The block is proposed again with this and every offer
+   * taken before it, to look at: nothing is approved. Refused when the offer is no longer there.
+   */
+  | { readonly kind: 'take_offer'; readonly offer: TakenOffer }
   | { readonly kind: 'approve_next_block' }
   /** Opens the proposed block in Build a block. */
   | { readonly kind: 'edit_next_block' };

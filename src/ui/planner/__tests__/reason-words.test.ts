@@ -15,7 +15,15 @@ import type { PlanLoad } from '../types.js';
 
 /** Every code the rules put on a lift's load, sets or reps, or on a change (VW-1300). */
 const LIFT_CODES = [
-  ...['load_up', 'load_up_after_reps', 'load_up_to_weekly_cap', 'load_down', 'load_holds'],
+  ...['load_light_for_fewer_reps', 'offer_light_block', 'offer_priority', 'offer_more_days'],
+  ...[
+    'offer_fewer_days',
+    'load_up',
+    'load_up_after_reps',
+    'load_up_to_weekly_cap',
+    'load_down',
+    'load_holds',
+  ],
   ...['load_stays', 'load_waits_for_pain', 'load_differs_by_day', 'no_load_on_record'],
   ...['load_last_working_sets', 'load_weekly_step', 'load_return_window', 'load_climb_back'],
   ...['load_lift_gap', 'load_last_block', 'load_find_it', 'load_not_cleared'],
@@ -63,7 +71,7 @@ describe('the short line for a reason', () => {
 
   it('is there for every code but these', () => {
     const made = Object.values(BY_RULE).map((one) =>
-      typeof one === 'function' ? one('row', 150).code : one.code,
+      typeof one === 'function' ? one('row' as never, 150).code : one.code,
     );
     const codes = [...new Set([...LIFT_CODES, ...made, ...OWN_CODES])];
     const without = codes.filter((code) => !hasShortReason(code));
