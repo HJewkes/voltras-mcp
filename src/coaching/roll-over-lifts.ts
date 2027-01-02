@@ -12,11 +12,11 @@ import type { Exercise } from '@voltras/workout-analytics';
 import { movementsOf } from './movements.js';
 import type { EndedBlock } from './ended-block.js';
 import { COACH_NUMBERS, type CoachNumberKey } from './numbers.js';
-import { COACH_CATALOG, rankLifts } from './pick-lifts.js';
+import { COACH_CATALOG, nameOf, rankLifts } from './pick-lifts.js';
 import type { LifterReport, Reason, RolloverResult } from './types.js';
 import { reasonOf } from './week-context.js';
 import { musclesOf } from './week-days.js';
-import { nameOf, otherAction, sameMuscles } from './week-swaps.js';
+import { otherAction, sameMuscles } from './week-swaps.js';
 
 type LiftVerdict = RolloverResult['lifts'][number];
 type LiftReport = Exclude<LifterReport, { kind: 'recovery' }>;

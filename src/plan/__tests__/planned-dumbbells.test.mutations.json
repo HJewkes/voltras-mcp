@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a pair's weight is read as one dumbbell's",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "if (counts === 'pair') return { perUnitLbs: eachLbs, perHand: true };",
+      "replace": "if (counts === 'pair') return { perUnitLbs: row.targetWeightLbs, perHand: true };",
+      "kills": [
+        "the change since last time is none for a pair at 100 against 50 lifted in each hand",
+        "the session summary, the plan tool and the weekly report step from one dumbbell when the log has no load, for a pair at 100",
+        "a message about a missed day names one dumbbell for a pair at 100"
+      ]
+    },
+    {
+      "name": "a number nobody explained is taken for the load",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "lift === 'two_dumbbells' ? 'each_or_pair' : 'plain'",
+      "replace": "'plain'",
+      "kills": [
+        "the one reading of the number is a number nobody explained",
+        "a message about a missed day names no load while nobody said what the number counts"
+      ]
+    },
+    {
+      "name": "two dumbbells are any free weight",
+      "file": "src/plan/lift-units.ts",
+      "find": "=== 'dumbbell_each' ? 'two_dumbbells'",
+      "replace": "=== undefined ? 'two_dumbbells'",
+      "kills": ["how a lift with two dumbbells is known dumbbell-bench-press is two_dumbbells"]
+    },
+    {
+      "name": "the last time is compared whatever its number counted",
+      "file": "src/dashboard/read-models/load-change.ts",
+      "find": "isPerHand !== planned.perHand",
+      "replace": "false && isPerHand !== planned.perHand",
+      "kills": [
+        "the change since last time is not known while nobody said what the plan counts, or the log does not say"
+      ]
+    },
+    {
+      "name": "the live page gives a set the pair's weight",
+      "file": "src/dashboard/read-models/session-plan.ts",
+      "find": "eachDumbbell(match).targetWeightLbs",
+      "replace": "match.targetWeightLbs",
+      "kills": [
+        "the live page gives a set the weight of one dumbbell, and the list the pair's in words"
+      ]
+    }
+  ]
+}

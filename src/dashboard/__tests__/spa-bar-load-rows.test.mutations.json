@@ -106,7 +106,7 @@
     {
       "name": "an unexplained number shows unmarked",
       "file": "src/dashboard/spa/planned-weight-text.ts",
-      "find": "return reading === undefined || reading.counts === 'total' || reading.counts === 'plain';",
+      "find": "return reading === undefined || !MARKED_ON_WALL.has(reading.counts);",
       "replace": "return true;",
       "kills": [
         "what a planned load counts (VW-1176) marks a number nobody explained and asks about it",

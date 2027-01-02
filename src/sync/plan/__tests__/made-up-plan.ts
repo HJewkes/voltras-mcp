@@ -75,7 +75,11 @@ export function madeUpPlan(changes: Partial<PlanBody> = {}): PlanBody {
       }),
     ),
     exercises: [
-      madeUpExercise('exercise-1', 'workout-1', { target_weight_lbs: 42.5 }),
+      madeUpExercise('exercise-1', 'workout-1', {
+        target_weight_lbs: 42.5,
+        load_reason_json: '{"code":"load_last_block","data":{"isLevel":true}}',
+        target_load_basis: 'dumbbell_each',
+      }),
       madeUpExercise('exercise-2', 'workout-1', { order_index: 1, exercise_id: 'made-up-curl' }),
       madeUpExercise('exercise-3', 'workout-2', { external_id: 'outside-item' }),
     ],

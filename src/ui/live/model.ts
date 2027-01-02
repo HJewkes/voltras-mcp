@@ -37,7 +37,11 @@ import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import type { ReportedRir } from '../../schemas/set.js';
 import type { SnapshotBarRig } from '../../dashboard/spa/adapter';
 import { barLoadFrom, type BarLoad } from '../../dashboard/spa/bar-lane';
-import { isWallNumberClear, withWeightReading } from '../../dashboard/spa/planned-weight-text';
+import {
+  isWallNumberClear,
+  loggedScaleLbs,
+  withWeightReading,
+} from '../../dashboard/spa/planned-weight-text';
 import type { PlannedWeightReading } from '../../plan/planned-weight-view.js';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
@@ -592,8 +596,9 @@ function plannedLoad(
   planned: PlannedExerciseModel,
   displayUnit: MassUnit,
 ): { weight: number | string; unit: MassUnit } {
-  const load = summaryLoad(planned.weightLbs, displayUnit);
-  if (planned.weightLbs === null || isWallNumberClear(planned.weightReading)) return load;
+  if (planned.weightLbs === null) return summaryLoad(null, displayUnit);
+  const load = summaryLoad(loggedScaleLbs(planned.weightLbs, planned.weightReading), displayUnit);
+  if (isWallNumberClear(planned.weightReading)) return load;
   return { ...load, weight: `${load.weight}?` };
 }
 

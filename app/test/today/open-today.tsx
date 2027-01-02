@@ -5,7 +5,13 @@ import { Text } from 'react-native';
 import { createMadeUpSource, type Keeper } from '../../../src/ui/planner/made-up/source';
 import type { MadeUpDay } from '../../../src/ui/planner/made-up/year';
 import type { PlannerSource } from '../../../src/ui/planner/source';
-import type { AnswerResult, PlannerAnswer, TodayView } from '../../../src/ui/planner/types';
+import type {
+  AnswerResult,
+  PlannerAnswer,
+  ReviewNews,
+  TodayView,
+  ViewOf,
+} from '../../../src/ui/planner/types';
 import { PlannerProvider } from '../../../src/ui/planner/use-planner';
 import { TodayScreen } from '../../screens/today/TodayScreen';
 import { NavigationProvider, useNavigation } from '../../src/frame/navigation';
@@ -21,6 +27,8 @@ interface Options {
   size?: keyof typeof WIDTHS;
   /** Changes what the made-up day gives. */
   change?: (view: TodayView) => TodayView;
+  /** What the weekly review gives. */
+  review?: ReviewNews;
   /** What the source says to each answer in turn, before it takes one. */
   replies?: AnswerResult[];
   keeper?: Keeper;
@@ -33,11 +41,14 @@ interface Sent {
 }
 
 function watched(options: Options, sent: Sent[]): PlannerSource {
-  const { day = 'workout', change, replies = [], keeper } = options;
+  const { day = 'workout', change, replies = [], keeper, review } = options;
   const source = createMadeUpSource(day, keeper);
   return {
     subscribe: (onChange) => source.subscribe(onChange),
     async read(query) {
+      if (query.page === 'today_review' && review !== undefined) {
+        return { kind: 'found', view: review as ViewOf<typeof query> };
+      }
       const read = await source.read(query);
       if (read.kind === 'none' || query.page !== 'today' || change === undefined) return read;
       return { kind: 'found', view: change(read.view as TodayView) as typeof read.view };

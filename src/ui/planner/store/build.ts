@@ -18,7 +18,7 @@ import type { BlockAnswers, BuildView, PlannerRead } from '../types.js';
 import { coachState } from './coach.js';
 import { draftView } from './draft-view.js';
 import { closeDraft, openDraft } from './open-draft.js';
-import { keep, readKept } from './kept.js';
+import { keep, readKept } from '../../../plan/kept.js';
 import { readDatedBlocks } from './plan.js';
 import type { Reads } from './reads.js';
 import { areasOf, MOST_FIRST, withFirst } from './first-areas.js';

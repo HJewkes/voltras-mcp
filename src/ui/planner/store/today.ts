@@ -1,15 +1,18 @@
 // The Today page, read from the store (VW-1298).
 
+import { localMidnightIso } from '../../../analytics/training-days.js';
 import { addDays, mondayOf } from '../../../plan/block-calendar.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../../../plan/current-block.js';
 import { skipCost } from '../../../coaching/week-days.js';
 import { nameKey, todaysMuscles } from '../../../dashboard/read-models/todays-look.js';
+import { findOpenWorkout } from '../../../dashboard/read-models/todays-workout.js';
 import { findNextWorkout } from '../../../tools/plan-tools.js';
 import type {
   MuscleToday,
   PastWorkout,
   PlanDay,
   PlannerRead,
+  ReviewNews,
   TodayLift,
   TodayNews,
   TodayView,
@@ -34,10 +37,11 @@ import { endedBlock } from './next-block.js';
 import { freeDaysFor, readWeeks } from './program.js';
 import { liftOf, type Reads } from './reads.js';
 import { readReview } from './review.js';
-import { editedDay, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
+import { editedDay, liftToday, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
 const RECENT_DAYS = 84;
+const NONE = { kind: 'none' } as const;
 
 interface Plan {
   readonly blocks: readonly DatedBlock[];
@@ -74,11 +78,7 @@ export async function readToday(reads: Reads): Promise<PlannerRead<TodayView>> {
   const view: TodayView = {
     today: reads.today,
     news: await readNews(reads, plan, breakOn(reads.today)),
-    // A page with a workout on it offers to start it, so one that is done is not there.
-    workout:
-      edited === null || edited.day.status === 'done'
-        ? null
-        : await todayWorkout(reads, edited, plan.isEasy),
+    workout: edited === null ? null : await todayWorkout(reads, edited, plan.isEasy),
     muscles: await musclesToday(reads, edited?.day ?? null, week),
     week:
       current === null || week === null
@@ -101,9 +101,24 @@ async function todaysDay(reads: Reads, { week }: Plan): Promise<StoredDay | null
   if (hasDates) return null;
   const { program } = await resolveCurrentBlock(reads.store, reads.today);
   if (program === null) return null;
+  const begun = await begunToday(reads);
+  if (begun !== null) return readDay(reads, begun, null);
   const next = await findNextWorkout(reads, reads.today);
   if (!('template' in next)) return null;
   return { ...(await readDay(reads, next, null)), status: 'today' };
+}
+
+/** Once begun it is no longer the next workout, and it is still the one being done. */
+async function begunToday({ store, today, nowIso }: Reads): ReturnType<typeof findOpenWorkout> {
+  const sessions = await store.listSessions({
+    from: localMidnightIso(today),
+    to: nowIso,
+    kind: 'any',
+  });
+  return findOpenWorkout(
+    store,
+    sessions.map(({ id }) => id),
+  );
 }
 
 /** Today's workout before today's own changes. Null: a rest day. */
@@ -112,7 +127,7 @@ export const readTodaysDay = async (reads: Reads): Promise<StoredDay | null> =>
 
 async function todayWorkout(
   reads: Reads,
-  { day, planned, edits, loads, swaps, reasons }: EditedDay,
+  { day, planned, edits, loads, swaps, short }: EditedDay,
   isEasy: IsEasy,
 ): Promise<TodayWorkout> {
   const dressed = await planDay(reads, day, false, loads);
@@ -131,7 +146,6 @@ async function todayWorkout(
       );
       return {
         ...lift,
-        reason: reasons.get(lift.rowId) ?? lift.reason,
         insteadOf: plannedId === exerciseId ? null : liftOf(reads, plannedId),
         swaps: await swaps.for(plannedId, liftsToday(planned, edits.rows, lift.rowId)),
         stepLbs: stepFor(await reads.units(exerciseId), reads.exercises.getById(exerciseId)),
@@ -144,9 +158,9 @@ async function todayWorkout(
   return {
     ...dressed,
     lifts,
-    isShort: edits.isShort,
-    // No coaching rule says which lifts a short day leaves out.
-    shortDrops: [],
+    isShort: edits.short !== null,
+    shortDrops: short.drops.map((rowId) => liftOf(reads, liftToday(planned, edits.rows, rowId))),
+    shortReason: short.reason,
     plannedSets: planned.rows.reduce((sum, { targetSets }) => sum + targetSets, 0),
     lastTime: await lastTimeOf(reads, planned, isEasy),
   };
@@ -232,7 +246,6 @@ async function readNews(
     ...(await missedNews(reads, plan)),
     ...(await changedNews(reads, plan)),
     ...(await backNews(reads, plan, broke)),
-    ...(await reviewNews(reads, plan)),
     ...(await blockNews(reads, plan)),
   ];
 }
@@ -293,19 +306,22 @@ async function backNews(
 
 /**
  * From the last workout of a week until the first one of the next. After that the review is not
- * looked for, since working it out is slow and this is the page that opens first.
+ * looked for: working it out is slow, and nobody is asked about it any more.
  */
-async function reviewNews(reads: Reads, { current, week }: Plan): Promise<TodayNews[]> {
+export async function readTodaysReview(reads: Reads): Promise<PlannerRead<ReviewNews>> {
+  const { current, week } = await readPlan(reads);
   const isBegun = week?.days.some(({ status }) => status === 'done') ?? true;
   const isLeft = week?.days.some(({ status }) => status === 'planned' || status === 'today');
   // After the block's last week there is no next one to change.
   const isLast = week !== null && week === current?.weeks.at(-1);
-  if (current === null || isLast || (isBegun && isLeft !== false)) return [];
+  if (current === null || isLast || (isBegun && isLeft !== false)) return NONE;
   const review = await readReview(reads);
-  if (review === null) return [];
+  if (review === null) return NONE;
   const { week: index, changes, isSettled } = review;
-  if (isSettled) return [{ kind: 'review_done', week: index }];
-  return [{ kind: 'review_due', week: index, changes: changes.length }];
+  const view: ReviewNews = isSettled
+    ? { kind: 'review_done', week: index }
+    : { kind: 'review_due', week: index, changes: changes.length };
+  return { kind: 'found', view };
 }
 
 /** Once a block is over: that it is, or the one that comes next when it has dates. */

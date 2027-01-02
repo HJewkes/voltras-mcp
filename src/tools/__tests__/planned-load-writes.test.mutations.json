@@ -128,6 +128,33 @@
       "kills": [
         "what the coach reads (VW-1176) asks about an unmarked number on a bar lift once its card says one unit"
       ]
+    },
+    {
+      "name": "the reason goes with the next write",
+      "file": "src/plan/planned-scale.ts",
+      "find": "isSame ? previous.loadReason : ",
+      "replace": "",
+      "kills": [
+        "who set a load (VW-1298) stays with the number through a write that leaves it as it was"
+      ]
+    },
+    {
+      "name": "a row with no weight was set by the coach",
+      "file": "src/plan/planned-scale.ts",
+      "find": "next.targetWeightLbs && reason",
+      "replace": "reason",
+      "kills": [
+        "who set a load (VW-1298) is the coach for a new number, and nobody for a row with none"
+      ]
+    },
+    {
+      "name": "what was lifted is left as it was",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "liftedLbs: from.liftedLbs * factor",
+      "replace": "liftedLbs: from.liftedLbs",
+      "kills": [
+        "who set a load (VW-1298) doubles what was lifted with the load, once the lifter says it was each unit"
+      ]
     }
   ]
 }

@@ -5,6 +5,7 @@
 import { setCatalog } from '@voltras/workout-analytics';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { PlannedDay, WeekChange } from '../../coaching/types.js';
 import { HISTORY_SEED_EXERCISES } from '../../exercises/history-seed-catalog.js';
 import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
 import { WEEK_CHANGE_CODE } from '../../plan/dropped-days.js';
@@ -13,6 +14,7 @@ import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
 import type { ServerState } from '../../state/server-state.js';
 import type { OfferedChange, WeekReview } from '../coach-week-review.js';
+import { writeChange } from '../coach-week-write.js';
 import { restoreDay, settleWeek } from '../coach-week-answer.js';
 import { registerCoachWeekTools } from '../coach-week-tools.js';
 import { findNextWorkout } from '../plan-tools.js';
@@ -22,6 +24,7 @@ import { confirmCard, liftedOn, storeOnlyState } from './coach-store.js';
 const PRESS = 'cable-chest-press';
 const CURL = 'cable-bicep-curl';
 const BAR = 'vts-row';
+const DUMBBELLS = 'dumbbell-bench-press';
 const SPLIT = { Monday: PRESS, Thursday: CURL };
 const SUNDAY_OF_WEEK_TWO = '2026-03-15';
 
@@ -175,6 +178,17 @@ async function missedMonday(today = '2026-03-11'): Promise<void> {
 
 const rowIn = async (week: number, weekday: string): Promise<StoredPlannedExercise> =>
   (await store.getPlannedExercise(`${dayId(week, weekday)}/row`))!;
+
+const plannedDay = (row: StoredPlannedExercise): PlannedDay => ({
+  ...{ dayId: row.workoutTemplateId, weekday: 'Monday', name: 'Monday lifts' },
+  lifts: [
+    {
+      ...{ rowId: row.id, exerciseId: row.exerciseId, sets: row.targetSets, rir: null },
+      ...{ repsLow: 8, repsHigh: 10, restSec: 90 },
+      weight: { lbs: row.targetWeightLbs!, scale: 'each_unit' },
+    },
+  ],
+});
 
 const wholePlan = async (): Promise<unknown> => {
   const days = [1, 2, 3].map(async (n) => {
@@ -354,6 +368,46 @@ describe('the loads', () => {
     });
   });
 
+  it('writes why with the load, and leaves it when only the sets change', async () => {
+    await twoGoodWeeks();
+    const offer = offerFor(await review(), PRESS);
+    if (offer.change.kind !== 'load') throw new Error(offer.change.kind);
+
+    await answer(offer, 'accepted');
+
+    const { code, data } = offer.change.reason;
+    const why = { code, data, from: offer.change.to.from };
+    expect((await rowIn(3, 'Monday')).loadReason).toEqual(why);
+    expect(await rowIn(3, 'Thursday')).not.toHaveProperty('loadReason');
+    const row = await rowIn(3, 'Monday');
+    const sets = { ...offer.change, kind: 'sets', dayId: dayId(3, 'Monday'), from: 3, to: 4 };
+    const week = { index: 3, startsOn: '2026-03-16', easy: false, days: [plannedDay(row)] };
+    await writeChange(state, week, sets as unknown as WeekChange, { tier: 'beginner' });
+    expect(await rowIn(3, 'Monday')).toMatchObject({ targetSets: 4, loadReason: why });
+  });
+
+  it('compares a pair of dumbbells by the weight of one, and guesses at none', async () => {
+    const pair = { targetWeightLbs: 100, targetLoadBasis: 'dumbbell_pair' } as const;
+    await planBlock({ split: { Monday: DUMBBELLS }, row: pair });
+    await trained('2026-03-02', 1, 'Monday', DUMBBELLS);
+    await trained('2026-03-09', 2, 'Monday', DUMBBELLS);
+    setToday(SUNDAY_OF_WEEK_TWO);
+    const fromOf = async (): Promise<unknown> => {
+      const { change } = offerFor(await review(), DUMBBELLS);
+      return change.kind === 'load' ? change.from : change;
+    };
+
+    expect(await fromOf()).toEqual({ lbs: 50, scale: 'free_weight' });
+    await store.patchPlannedExercise(`${dayId(3, 'Monday')}/row`, (row) => {
+      const { targetLoadBasis: _said, ...rest } = row;
+      return rest;
+    });
+    expect(await fromOf()).toEqual({ lbs: 100, scale: null });
+    const offer = offerFor(await review(), DUMBBELLS);
+    await answer(offer, 'accepted');
+    expect((await rowIn(3, 'Monday')).targetLoadBasis).toBe('dumbbell_each');
+  });
+
   it('never reads an old bar weight that does not say what it counts', async () => {
     await planBlock({ split: { Monday: BAR }, row: { targetWeightLbs: 80 } });
     await confirmCard(store, BAR, { units: 2, coupling: 'rigid' });
@@ -405,6 +459,8 @@ describe('pain on a lift', () => {
     expect(swapped.exerciseId).toBe(offer.change.to);
     expect(swapped).not.toHaveProperty('targetWeightLbs');
     expect(swapped).not.toHaveProperty('notes');
+    const names = { from: PRESS, to: offer.change.to };
+    expect(swapped.loadReason).toEqual({ code: 'swap_sharp', data: names });
     expect((await rowIn(2, 'Monday')).exerciseId).toBe(PRESS);
   });
 
@@ -423,12 +479,15 @@ describe('a missed day', () => {
   it('moves to the free day offered, and takes its new place in the order of the week', async () => {
     await missedMonday('2026-03-13');
     await trained('2026-03-12', 2, 'Thursday', CURL);
+    const loadReason = { code: 'coach_set' };
+    await store.putPlannedExercise({ ...(await rowIn(2, 'Monday')), loadReason });
     const read = await review();
     const [offer] = read.changes;
     if (offer?.change.kind !== 'move_day') throw new Error(JSON.stringify(read.changes));
 
     expect((await answer(offer, 'accepted')).outcome).toBe('done');
 
+    expect(await rowIn(2, 'Monday')).toMatchObject({ targetWeightLbs: 50, loadReason });
     const week = await store.getWorkoutTemplatesForWeek('week-2');
     expect(week.map(({ id, dayLabel }) => [id, dayLabel])).toEqual([
       ['w2-Thursday', 'Thursday'],

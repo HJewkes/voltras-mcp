@@ -174,6 +174,7 @@ function makeStore(): SessionStore & {
     getWorkoutTemplatesForWeek: vi.fn(async () => []),
     putPlannedExercise: vi.fn(async () => {}),
     getPlannedExercise: vi.fn(async () => undefined),
+    listAdvisoryDecisions: vi.fn(async () => []),
     getPlannedExercisesForTemplate: vi.fn(async () => []),
     putProgramAssignment: vi.fn(async () => {}),
     getAssignmentsForSession: vi.fn(async () => []),

@@ -81,8 +81,8 @@
     {
       "name": "two equal plans are a question",
       "file": "src/sync/plan/choice.ts",
-      "find": "sameValue({ ...one, deleted: [] }, { ...other, deleted: [] })",
-      "replace": "sameValue(one, other)",
+      "find": "sameValue({ ...plainOne, deleted: [] }, { ...plainOther, deleted: [] })",
+      "replace": "sameValue(plainOne, plainOther)",
       "kills": [
         "a plan changed on two devices does not ask when both only deleted the same exercise"
       ]

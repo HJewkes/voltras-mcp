@@ -1,14 +1,14 @@
 // A drafted block as the screens show it (VW-1298).
 
+import { loadReason } from '../../../coaching/load-reasons.js';
 import type { BlockDraft, BlockGoal, Reason } from '../../../coaching/types.js';
-import { reasonOf } from '../../../coaching/week-context.js';
 import { estimateSessionMinutes } from '../../../dashboard/read-models/session-pace.js';
 import { TITAN_MUSCLE_GROUPS } from '../../../exercises/muscle-map.js';
 import { COMMITMENT_WEEKDAYS } from '../../../schemas/accountability.js';
 import type { StoredPlannedExercise } from '../../../store/types.js';
 import { addDays } from '../dates.js';
 import type { DraftDayView, DraftLiftView, DraftView, DraftWeekView } from '../types.js';
-import { planLift, withWeight } from './dress.js';
+import { planLift, statedWeight } from './dress.js';
 import {
   rowsOfDraft,
   type DraftDayRows,
@@ -32,7 +32,7 @@ const BLOCK_NAME = { hypertrophy: 'Build muscle', strength: 'Heavier lifts' } as
 export const draftName = ({ goal, lightBlock }: DraftAsked): string =>
   lightBlock === true ? 'Light block' : BLOCK_NAME[goal];
 
-const YOU_CHANGED = reasonOf('you_changed', 'You changed this.');
+const YOU_CHANGED = loadReason('you_changed');
 
 interface Dressing {
   readonly reads: Reads;
@@ -82,15 +82,11 @@ async function weekView(
 const minutesOf = ({ exercises }: Reads, { rows }: DraftDayRows): number =>
   estimateSessionMinutes(rows.map(planRow), exercises) ?? 0;
 
-const planRow = (row: DraftRow, at: number): StoredPlannedExercise =>
-  withWeight(
-    {
-      ...{ id: row.rowId, workoutTemplateId: '', orderIndex: at, exerciseId: row.exerciseId },
-      ...{ targetSets: row.sets, targetRepsLow: row.repsLow, targetRepsHigh: row.repsHigh },
-      restSec: row.restSec,
-    },
-    row.load,
-  );
+const planRow = (row: DraftRow, at: number): StoredPlannedExercise => ({
+  ...{ id: row.rowId, workoutTemplateId: '', orderIndex: at, exerciseId: row.exerciseId },
+  ...{ targetSets: row.sets, targetRepsLow: row.repsLow, targetRepsHigh: row.repsHigh },
+  ...{ restSec: row.restSec, ...statedWeight(row.load) },
+});
 
 async function liftView(
   { reads, draft, swaps }: Dressing,

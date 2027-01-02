@@ -364,6 +364,32 @@ describe('a free-weight lift between two cable lifts', () => {
   });
 });
 
+describe('a lift with two dumbbells between two cable lifts (VW-1298)', () => {
+  const DUMBBELLS = 'dumbbell-bench-press';
+  const start = async (targetWeightLbs: number, over: Partial<StoredPlannedExercise>) => {
+    await plan(press, { ...lift(DUMBBELLS, 1, targetWeightLbs), ...over }, row);
+    await open();
+    await times(3, 100);
+  };
+
+  it.each([
+    ['a pair at 100', 100, 'dumbbell_pair'],
+    ['50 in each hand', 50, 'dumbbell_each'],
+  ] as const)('is done at 50 in each hand when the plan is %s', async (_name, lbs, basis) => {
+    await start(lbs, { targetLoadBasis: basis });
+    await logged(DUMBBELLS, 50, { loadBasis: 'dumbbell_each' });
+
+    await expectNext(moveOn);
+  });
+
+  it('names no next lift when nobody said what the planned number counts', async () => {
+    await start(100, {});
+    await logged(DUMBBELLS, 50, { loadBasis: 'dumbbell_each' });
+
+    await expectNext(null);
+  });
+});
+
 describe('two units on one bar', () => {
   beforeEach(async () => {
     await confirmCard(bench, BAR);

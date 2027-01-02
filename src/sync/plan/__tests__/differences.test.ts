@@ -42,6 +42,16 @@ describe('the differences between two plans', () => {
     ]);
   });
 
+  it('show what a dumbbell weight counts, and leave out why a load was set', () => {
+    const reason = { load_reason_json: '{"code":"you_changed"}' };
+    const pair = { ...reason, target_load_basis: 'dumbbell_pair' };
+
+    expect(planDifferences(plan, editExercise(plan, 'exercise-1', reason))).toEqual([]);
+    expect(planDifferences(plan, editExercise(plan, 'exercise-1', pair))).toMatchObject([
+      { values: { target_load_basis: { first: 'dumbbell_each', second: 'dumbbell_pair' } } },
+    ]);
+  });
+
   it('say which plan has a row the other lacks', () => {
     const without = deleteExercise(plan, 'exercise-1');
 

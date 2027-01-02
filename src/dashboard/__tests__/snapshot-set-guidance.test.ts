@@ -106,6 +106,8 @@ function planStore(fixture: Fixture) {
     : [];
   return {
     getAssignmentsForSession: async () => assignments,
+    getAssignmentsForTemplate: async () => [],
+    listAdvisoryDecisions: async () => [],
     getPlannedExercisesForTemplate: async () => (fixture.plan ? [fixture.plan] : []),
     getPlannedExercise: async () => fixture.plan,
     getReportedRir: async () => fixture.reportedRir,

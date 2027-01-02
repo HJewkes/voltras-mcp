@@ -8,6 +8,7 @@ import { randomUUID } from '../host/ids.js';
 import { getStatedUnits } from '../analytics/setup-cards.js';
 import { log } from '../logger.js';
 import { readLiftUnits } from '../plan/lift-units.js';
+import { readTodaysRows } from '../plan/todays-plan.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import { isSetAside } from '../state/set-aside.js';
@@ -100,9 +101,7 @@ async function currentRow(state: ServerState): Promise<StoredPlannedExercise> {
   const slots = ownerSessions(state);
   const exerciseId = currentExercise(slots);
   const workouts = await Promise.all(
-    (await sharedWorkouts(state, slots)).map((id) =>
-      state.store.getPlannedExercisesForTemplate(id),
-    ),
+    (await sharedWorkouts(state, slots)).map((id) => readTodaysRows(state.store, id)),
   );
   const [row, ...repeats] = workouts.flat().filter((planned) => planned.exerciseId === exerciseId);
   if (row === undefined) {

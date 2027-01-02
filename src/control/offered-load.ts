@@ -10,7 +10,7 @@
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import type { StatedUnits } from '../analytics/setup-cards.js';
 import { sha256Hex } from '../host/hash.js';
-import type { LiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, type LiftUnits } from '../plan/lift-units.js';
 import {
   plannedUnitSetting,
   type NoLoadReason,
@@ -145,7 +145,7 @@ export function targetUnits({
 }: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): TargetUnits {
   const connected = units.filter((unit) => unit.connected);
   if (lift === 'not_stated') return { reason: 'units_not_stated' };
-  if (lift === 'unreadable' || lift === 'no_unit') return { reason: 'which_unit_unclear' };
+  if (lift === 'unreadable' || isFreeWeight(lift)) return { reason: 'which_unit_unclear' };
   if (lift === 'one_unit') return namedUnit(stated, connected);
   // With a handle on each unit, the one that is left can go on alone. A bar never can.
   const isOneLeft =
@@ -189,10 +189,10 @@ export function lowerOf(
 
 /** Rebuilt field by field, so neither key order nor a field nobody lists can change it. */
 function offerId({ bootId, row, lift, stated, cards, units, ...rest }: OfferFacts): string {
-  const { id, exerciseId, targetWeightLbs, targetWeightScale, externalId } = row;
+  const { id, exerciseId, targetWeightLbs, targetWeightScale, targetLoadBasis, externalId } = row;
   const facts = [
     bootId,
-    [id, exerciseId, targetWeightLbs, targetWeightScale, externalId],
+    [id, exerciseId, targetWeightLbs, targetWeightScale, targetLoadBasis, externalId],
     [lift, stated?.units, stated?.units === 1 ? stated.unitSlot : null, cards],
     units.map((unit) => [
       [unit.slotId, unit.connected, unit.deviceId],

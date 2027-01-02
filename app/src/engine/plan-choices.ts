@@ -1,5 +1,5 @@
 import { sha256Hex } from '../../host/hash';
-import { barLiftKind } from '../../../src/exercises/bar-lift';
+import { readLiftUnits, type LiftUnits } from '../../../src/plan/lift-units';
 import type { ServerState } from '../../../src/state/server-state';
 import { SqliteSessionStore } from '../../../src/store/sqlite-store';
 import type { DeviceSync } from '../../../src/sync/host/device-sync';
@@ -23,7 +23,8 @@ function localTime(instant: string): { day: string; time: string } {
 export function openPlanChoices(state: ServerState, sync: DeviceSync): PlanChoiceSource {
   const { store, exercises } = state;
   if (!(store instanceof SqliteSessionStore)) throw new Error('The app has another store.');
-  return createStorePlanChoices({
+  const units = new Map<string, LiftUnits>();
+  const source = createStorePlanChoices({
     plans: new PlanSyncStore({
       store,
       isWorkoutOpen: (db) => isWorkoutOpen(state, db, new Date()),
@@ -31,10 +32,10 @@ export function openPlanChoices(state: ServerState, sync: DeviceSync): PlanChoic
     sha256: sha256Hex,
     facts: {
       // A plan from another device can name a lift that this version does not have.
-      liftOf: (id) => ({
-        name: exercises.getById(id)?.name ?? id,
-        isSharedBar: barLiftKind(id) !== null,
-      }),
+      liftOf: (id) => {
+        if (!units.has(id)) units.set(id, 'unreadable');
+        return { name: exercises.getById(id)?.name ?? id, units: units.get(id)! };
+      },
       fromOf: (id) => ({ kind: id === sync.deviceId ? 'this_device' : 'other_device' }),
       localTime,
     },
@@ -42,4 +43,16 @@ export function openPlanChoices(state: ServerState, sync: DeviceSync): PlanChoic
     afterSync: (onChange) => sync.subscribe(onChange),
     onSaved: () => sync.syncNow(),
   });
+  return {
+    ...source,
+    // The words are made without waiting, and setup cards are read by waiting: the first read finds
+    // which lifts are named, and the second has their cards.
+    async read() {
+      units.clear();
+      const questions = await source.read();
+      if (units.size === 0) return questions;
+      for (const id of units.keys()) units.set(id, await readLiftUnits({ store, exercises }, id));
+      return source.read();
+    },
+  };
 }

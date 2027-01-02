@@ -14,6 +14,7 @@ import type { TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { clearanceBlock } from '../profile/return-clearance.js';
 import { minutesAllowed, sessionMinutesOf, setCeilings } from './dose.js';
 import { easedRows, liftsHeldByEasy } from './easy-days.js';
+import { isPlural, loadReason, stillSore } from './load-reasons.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
   KnownLoad,
@@ -119,12 +120,6 @@ const SCOPES = {
   deload_week: 'week',
 } as const;
 
-const EASY_TEXT = {
-  session: 'an easy session',
-  half_week: 'an easy half week for every lift',
-  week: 'an easy week for every lift',
-};
-
 function easyChange(context: WeekContext, lifts: readonly WeekLift[]): ChangeOf<'easy'> | null {
   const { input, week } = context;
   const fatigue = { ...input.fatigue, reEntryActive: isReturning(context) };
@@ -143,12 +138,7 @@ function easyChange(context: WeekContext, lifts: readonly WeekLift[]): ChangeOf<
     key: `${easyKeyFor(week)}${scope}/${muscles.join('+')}/${evidence.join('+')}`,
     scope,
     muscles,
-    reason: reasonOf(
-      `easy_${scope}`,
-      `${muscles.map(plain).join(', ')} did worse two sessions running, which calls for ` +
-        `${EASY_TEXT[scope]}.`,
-      ['musclesForEasyHalfWeek', 'easyWeekShare'],
-    ),
+    reason: loadReason(`easy_${scope}`, { muscles }),
     evidence,
     basedOn: fingerprintOf(easedRows(week, { scope, muscles })),
   };
@@ -215,9 +205,7 @@ function loadChange(
   // A lift that did not earn a step is never raised to meet an old load either.
   const isHold = to.from.rule === 'last_working_sets';
   if (isPlanned || (isHold && isLighter(planned, to))) return null;
-  const why = held
-    ? reasonOf('load_waits_for_pain', 'It hurt last time, so no weight is added.')
-    : reason;
+  const why = held ? loadReason('load_waits_for_pain') : reason;
   const repsBy = mayGrow ? repShift(rows, next) : 0;
   return {
     kind: 'load',
@@ -362,23 +350,27 @@ function easierFor(
   muscle: TitanMuscleGroup,
   saidOn: string,
 ): ChangeOf<'sets' | 'load'> {
-  const sore = `Your ${plain(muscle)} ${isPlural(muscle) ? 'were' : 'was'} still sore at the next session`;
   const raise = raiseFromBelow(work);
-  if (raise !== null) return heldLoad(raise, sore);
+  if (raise !== null) return heldLoad(raise, muscle);
   const { rows } = work.lift;
-  const reason = reasonOf('set_dropped', `${sore}, so do a set less.`, ['setsDropped']);
+  const reason = reasonOf('set_dropped', `${stillSore(muscle)}, so do a set less.`, [
+    'setsDropped',
+  ]);
   const at = rows.reduce((best, one) => (one.row.sets > best.row.sets ? one : best));
   return setChange(at, -COACH_NUMBERS.setsDropped.value, reason, [saidOn]);
 }
 
 /** The load just lifted, in place of a raise. */
-function heldLoad({ repsBy: _, ...change }: ChangeOf<'load'>, sore: string): ChangeOf<'load'> {
+function heldLoad(
+  { repsBy: _, ...change }: ChangeOf<'load'>,
+  muscle: TitanMuscleGroup,
+): ChangeOf<'load'> {
   const to = asLifted(change.to);
   return {
     ...change,
     key: `load/${change.exerciseId}/${change.evidence.join('+')}/${to.lbs}`,
     to,
-    reason: reasonOf('load_waits_for_soreness', `${sore}, so no weight is added.`),
+    reason: loadReason('load_waits_for_soreness', { muscle }),
   };
 }
 
@@ -429,9 +421,6 @@ function addedSets(context: WeekContext, work: readonly LiftWork[]) {
   }
   return { changes, unknowns };
 }
-
-/** Quads were; the chest was. */
-const isPlural = (muscle: TitanMuscleGroup): boolean => muscle.endsWith('s');
 
 const notSaid = (muscle: TitanMuscleGroup): Unknown => ({
   field: `recovery/${muscle}`,

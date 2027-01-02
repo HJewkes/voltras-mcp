@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the workout starts from the unedited plan",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const plannedExercises = await readTodaysRows(state.store, template.id);",
+      "replace": "const plannedExercises = await state.store.getPlannedExercisesForTemplate(template.id);",
+      "kills": [
+        "a workout started after changes on the phone offers the sets the lifter chose",
+        "a workout started after changes on the phone opens on the lift that was swapped in, with its own load"
+      ]
+    },
+    {
+      "name": "the load is offered from the unedited plan",
+      "file": "src/control/read-offer.ts",
+      "find": "readTodaysRows(state.store, id)",
+      "replace": "state.store.getPlannedExercisesForTemplate(id)",
+      "kills": [
+        "a workout started after changes on the phone offers the load the lifter chose, not the planned one"
+      ]
+    },
+    {
+      "name": "the lift left behind is not in the plan",
+      "file": "src/plan/todays-plan.ts",
+      "find": "  if (left === undefined) return rows;",
+      "replace": "  if (left !== undefined) return rows;",
+      "kills": [
+        "a change while the workout runs leads from the lift in hand to the one that took its place"
+      ]
+    },
+    {
+      "name": "a workout that goes past midnight loses its changes",
+      "file": "src/plan/todays-plan.ts",
+      "find": "begun === undefined ? todayLocal() : localDate(begun)",
+      "replace": "todayLocal()",
+      "kills": [
+        "a change while the workout runs is for the day it was begun, also when it goes on past midnight"
+      ]
+    },
+    {
+      "name": "the coach's note stays on a lift it was not written for",
+      "file": "src/plan/todays-plan.ts",
+      "find": "{ ...forAnyLift(row), exerciseId",
+      "replace": "{ ...row, exerciseId",
+      "kills": [
+        "a workout started after changes on the phone shows every screen and the coach the same rows"
+      ]
+    },
+    {
+      "name": "a workout without a date is gone from the phone once it starts",
+      "file": "src/ui/planner/store/today.ts",
+      "find": "if (begun !== null)",
+      "replace": "if (begun === undefined)",
+      "kills": ["a change while the workout runs is offered from then on"]
+    }
+  ]
+}

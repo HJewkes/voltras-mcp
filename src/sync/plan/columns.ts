@@ -84,6 +84,8 @@ export const PLAN_COLUMNS = {
     rest_learning: integer,
     external_id: textOrNull, // unique in the whole store, not only in its program
     target_weight_scale: textOrNull,
+    load_reason_json: jsonTextOrNull,
+    target_load_basis: textOrNull,
   },
 } as const satisfies TableColumns;
 

@@ -103,6 +103,11 @@ export const COMPOSER_FRAGMENTS = {
     '{{each}} lb',
     "One unit's planned load, inside a load clause; the wording is ours.",
   ),
+  loadPerHand: engineeringDefault(
+    'composer.load-per-hand',
+    '{{each}} lb each',
+    "One dumbbell's planned load where the lifter holds two, inside a load clause; the wording is ours.",
+  ),
   loadSharedBar: engineeringDefault(
     'composer.load-shared-bar',
     '{{total}} lb total ({{each}} each)',

@@ -3,16 +3,16 @@
   "mutations": [
     {
       "name": "a change for today stays on the next day",
-      "file": "src/ui/planner/store/today-edits.ts",
-      "find": "one.dayId === dayId && one.on === on",
-      "replace": "one.dayId === dayId",
+      "file": "src/plan/todays-plan.ts",
+      "find": "    issuedFrom: localMidnightIso(on),\n",
+      "replace": "",
       "kills": ["a change for today is gone the next day"]
     },
     {
       "name": "a load chosen for one lift is kept for the one swapped in",
-      "file": "src/ui/planner/store/today-edits.ts",
-      "find": "const { load: _load, to: _to, ...rest } = edit;",
-      "replace": "const { to: _to, ...rest } = edit;",
+      "file": "src/plan/todays-plan.ts",
+      "find": "const { weight: _weight, swap: _swap, ...rest } = edit;",
+      "replace": "const { swap: _swap, ...rest } = edit;",
       "kills": ["a change for today drops the load chosen for the lift before a swap"]
     },
     {
@@ -102,6 +102,71 @@
       "find": "this.last.then(work)",
       "replace": "work()",
       "kills": ["an answer waits for the one before it"]
+    },
+    {
+      "name": "the review keeps the workout waiting",
+      "file": "src/ui/planner/store/source.ts",
+      "find": "if (query.page === 'today_review') await afterTheRest();",
+      "replace": "",
+      "kills": ["the weekly review never keeps the workout waiting, whichever was asked for first"]
+    },
+    {
+      "name": "a pair is shown as one dumbbell's weight",
+      "file": "src/ui/planner/store/loads.ts",
+      "find": "  const lbs = eachDumbbell(row).targetWeightLbs;",
+      "replace": "  const lbs = row.targetWeightLbs;",
+      "kills": [
+        "a change for today shows a pair of dumbbells by the weight of one, and the old rows as unclear"
+      ]
+    },
+    {
+      "name": "an old dumbbell weight is guessed",
+      "file": "src/ui/planner/store/loads.ts",
+      "find": "return basis === undefined ? null : EACH_DUMBBELL;",
+      "replace": "return EACH_DUMBBELL;",
+      "kills": [
+        "a change for today shows a pair of dumbbells by the weight of one, and the old rows as unclear"
+      ]
+    },
+    {
+      "name": "every changed row says the lifter set its load",
+      "file": "src/ui/planner/store/open-draft.ts",
+      "find": "  const why = isOwn ?",
+      "replace": "  const why = isOwn || sets > 0 ?",
+      "kills": [
+        "Build a block keeps with the plan why each lift has its load, as the draft said it"
+      ]
+    },
+    {
+      "name": "a workout is done half way",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": ".length < sets) return false;",
+      "replace": ".length < 1) return false;",
+      "kills": ["a workout logged by hand is done with its last planned set, and not before"]
+    },
+    {
+      "name": "a workout stays done when a set is taken back",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": "  if (!wasDone) return;",
+      "replace": "  if (wasDone) return;",
+      "kills": [
+        "a workout logged by hand is open again when that set is taken back",
+        "a workout logged by hand keeps a link the coach made half way"
+      ]
+    },
+    {
+      "name": "a tap to finish does not count",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": "edits.isFinished || (await",
+      "replace": "(await",
+      "kills": ["a workout logged by hand with sets left is done only when the lifter says so"]
+    },
+    {
+      "name": "a workout nobody began can be finished",
+      "file": "src/ui/planner/store/today-edits.ts",
+      "find": "if (!(await isBegunByHand(reads, day, dayEdits))) {",
+      "replace": "if (day === null) {",
+      "kills": ["a workout logged by hand cannot be finished before a set of it is logged"]
     }
   ]
 }

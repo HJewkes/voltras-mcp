@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a change does not say why",
+      "file": "src/tools/coach-week-write.ts",
+      "find": "    if (why !== null) next.loadReason = why;\n",
+      "replace": "",
+      "kills": [
+        "the loads writes why with the load, and leaves it when only the sets change",
+        "pain on a lift swaps it next week only, once the gear and movements to avoid are known"
+      ]
+    },
+    {
+      "name": "a change of sets takes the reason over",
+      "file": "src/tools/coach-week-write.ts",
+      "find": "  if (change.kind !== 'swap') return null;",
+      "replace": "  if (change.kind !== 'swap') return keptReason(change.reason);",
+      "kills": ["the loads writes why with the load, and leaves it when only the sets change"]
+    },
+    {
+      "name": "a pair is compared as if it were one",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "const lbs = eachDumbbell(row).targetWeightLbs;",
+      "replace": "const lbs = row.targetWeightLbs;",
+      "kills": ["the loads compares a pair of dumbbells by the weight of one, and guesses at none"]
+    },
+    {
+      "name": "an old dumbbell weight is guessed",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "statedPlannedLoad(row, lift) === undefined ? null : 'free_weight'",
+      "replace": "'free_weight'",
+      "kills": ["the loads compares a pair of dumbbells by the weight of one, and guesses at none"]
+    }
+  ]
+}

@@ -52,7 +52,7 @@ describe('a change for today only', () => {
   test('a short day, and the full one again', async () => {
     const { tap, answers } = await openToday();
     await tap('Short on time');
-    expect(await screen.findByText(/^13 sets becomes 9\./)).toBeOnTheScreen();
+    expect(await screen.findByText(/^13 sets becomes 11\./)).toBeOnTheScreen();
     await tap('Back to the full day');
 
     const short = { kind: 'short_today', dayId: DAY };
@@ -67,12 +67,12 @@ describe('a change for today only', () => {
     const keeper: Keeper = { read: () => kept, write: (text) => void (kept = text) };
     const { tap } = await openToday({ keeper });
     await tap('Short on time');
-    await screen.findByText(/^13 sets becomes 9\./);
+    await screen.findByText(/^13 sets becomes 11\./);
     await screen.unmount();
 
     await openToday({ keeper });
 
-    expect(screen.getByText(/^13 sets becomes 9\./)).toBeOnTheScreen();
+    expect(screen.getByText(/^13 sets becomes 11\./)).toBeOnTheScreen();
   });
 });
 

@@ -39,6 +39,9 @@ export const COACH_CATALOG: readonly Exercise[] = [
   ...HISTORY_SEED_EXERCISES,
 ];
 
+export const nameOf = (exerciseId: string): string =>
+  COACH_CATALOG.find(({ id }) => id === exerciseId)?.name ?? exerciseId;
+
 export type PickInput = Pick<
   BlockDraftInput,
   'today' | 'tier' | 'priorities' | 'gear' | 'avoid' | 'attachments' | 'lifts' | 'carry'
@@ -139,7 +142,7 @@ function hasRecentLoad(history: LiftHistory | undefined, { today, gear }: KnownG
 
 type Trait = 'priority' | 'kept' | 'recent' | 'compound' | 'cable';
 
-const isLiftPriority = ({ kind, level }: CoachPriority): boolean =>
+export const isLiftPriority = ({ kind, level }: CoachPriority): boolean =>
   kind === 'lift' && level !== 'deprioritize';
 
 /** In the order they count. */

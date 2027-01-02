@@ -69,15 +69,15 @@ describe('what a planned number counts', () => {
 });
 
 describe("today's workout once it is done", () => {
-  it('is no longer there to start, and its day says done', async () => {
+  it('says that it is done, and so does its day', async () => {
     store = await madeUpStore();
     await madeUp.putBarSession(
       store,
       { id: 'today', on: TODAY, dayId: 'week-3-wed' },
       { total: 140, reps: [10] },
     );
-    const { workout: toStart, week } = await view({ page: 'today' });
-    expect(toStart).toBeNull();
+    const { workout, week } = await view({ page: 'today' });
+    expect(workout).toMatchObject({ dayId: 'week-3-wed', status: 'done' });
     expect(week!.days.find(({ on }) => on === TODAY)).toMatchObject({ status: 'done' });
   });
 });

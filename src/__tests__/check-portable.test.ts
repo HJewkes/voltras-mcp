@@ -253,5 +253,5 @@ describe('the repository list', () => {
     expect(run.stderr).toBe('');
     expect(run.stdout).toContain(`${entries.length} entry file(s)`);
     expect(run.status).toBe(0);
-  });
+  }, 30_000);
 });

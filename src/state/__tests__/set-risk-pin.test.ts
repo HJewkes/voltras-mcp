@@ -36,6 +36,8 @@ function deviceAt(weightLbs: number): DeviceSnapshot {
 function stubStore() {
   return {
     getAssignmentsForSession: vi.fn(async () => []),
+    getAssignmentsForTemplate: vi.fn(async () => []),
+    listAdvisoryDecisions: vi.fn(async () => []),
     getPlannedExercisesForTemplate: vi.fn(async () => []),
     getPlannedExercise: vi.fn(async () => undefined),
     getRirVelocityModel: vi.fn(async () => undefined),

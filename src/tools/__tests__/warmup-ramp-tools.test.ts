@@ -15,6 +15,7 @@
 
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { estimateE1RMFromReps } from '@voltras/workout-analytics';
+import type { Exercise } from '../../exercises/exercise-service.js';
 import type { ServerState } from '../../state/server-state.js';
 import type { StoredSet } from '../../store/types.js';
 import { DeviceSetWeightInput } from '../../schemas/device.js';
@@ -44,12 +45,22 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-const CATALOG: Record<string, { id: string; name: string; muscleGroups: string[] }> = {
-  'chest-press': { id: 'chest-press', name: 'Chest Press', muscleGroups: ['chest', 'triceps'] },
-  'chest-fly': { id: 'chest-fly', name: 'Chest Fly', muscleGroups: ['chest'] },
-  'seated-row': { id: 'seated-row', name: 'Seated Row', muscleGroups: ['back', 'biceps'] },
+const CATALOG: Record<string, Pick<Exercise, 'id' | 'name' | 'muscleGroups' | 'equipment'>> = {
+  'chest-press': {
+    id: 'chest-press',
+    name: 'Chest Press',
+    muscleGroups: ['chest', 'triceps'],
+    equipment: [],
+  },
+  'chest-fly': { id: 'chest-fly', name: 'Chest Fly', muscleGroups: ['chest'], equipment: [] },
+  'seated-row': {
+    id: 'seated-row',
+    name: 'Seated Row',
+    muscleGroups: ['back', 'biceps'],
+    equipment: [],
+  },
   // A catalog entry with no muscle mapping — nothing can warm it.
-  'cable-carry': { id: 'cable-carry', name: 'Cable Carry', muscleGroups: [] },
+  'cable-carry': { id: 'cable-carry', name: 'Cable Carry', muscleGroups: [], equipment: [] },
 };
 
 interface Fixture {

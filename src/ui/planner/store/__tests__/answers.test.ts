@@ -36,6 +36,7 @@ import {
 
 const dir = mkdtempSync(`${tmpdir()}/planner-answers-`);
 let days: Readonly<Record<'workout' | 'review' | 'end' | 'first' | 'bare', Scenario>>;
+const SLOW_DISK_MS = 60_000;
 beforeAll(async () => {
   const [workout, review, end, first, bare] = await Promise.all([
     workoutDay(dir),
@@ -45,7 +46,7 @@ beforeAll(async () => {
     fill(dir, 'bare', TODAY, () => Promise.resolve()),
   ]);
   days = { workout, review, end, first, bare };
-});
+}, SLOW_DISK_MS);
 afterEach(closeAll);
 afterAll(() => rmSync(dir, { recursive: true }));
 
@@ -128,11 +129,124 @@ describe('a change for today', () => {
     });
   });
 
+  it('shows a pair of dumbbells by the weight of one, and the old rows as unclear', async () => {
+    const source = openOn(days.workout);
+    const now = async () => (await workoutOf(source)).lifts[2]!;
+    const row = `${DAY}-3`;
+    const weight = { targetWeightLbs: 100 };
+    await storeOf(source).patchPlannedExercise(row, (old) => ({ ...old, ...weight }));
+    expect((await now()).load).toEqual({ kind: 'unclear', lbs: 100 });
+
+    const from = { rule: 'weekly_step', on: '2026-10-07', liftedLbs: 45 } as const;
+    await storeOf(source).patchPlannedExercise(row, (old) => ({
+      ...old,
+      targetLoadBasis: 'dumbbell_pair',
+      loadReason: { code: 'load_weekly_step', from },
+    }));
+
+    expect(await now()).toMatchObject({
+      load: { kind: 'known', lbs: 50, scale: 'free_weight', reads: 'each_dumbbell', from },
+      reason: { code: 'load_weekly_step', text: 'One step from what you lifted last.' },
+    });
+  });
+
+  it('gives its own reason with a load or a lift that is not the plan’s', async () => {
+    const source = openOn(days.workout);
+    const [first] = (await workoutOf(source)).lifts;
+    const row = { dayId: DAY, rowId: PRESS_ROW };
+    const to = first!.swaps[0]!.lift.exerciseId;
+    const code = async () => (await workoutOf(source)).lifts[0]!.reason?.code;
+
+    await done(source, { kind: 'swap_today', ...row, to });
+    expect(await code()).toBe('swapped_today');
+    await done(source, { kind: 'swap_today', ...row, to: null });
+    await done(source, loadOf(150, 'bar_total'));
+    expect(await code()).toBe('you_changed');
+  });
+
   it('offers no swap while nobody has said what gear there is', async () => {
     const source = openOn(days.workout);
     const { gear: _gear, ...rest } = (await storeOf(source).getTrainingProfile(LOCAL_USER_ID))!;
     await storeOf(source).putTrainingProfile(rest);
     expect((await workoutOf(source)).lifts.flatMap(({ swaps }) => swaps)).toEqual([]);
+  });
+});
+
+describe('a workout logged by hand', () => {
+  const LEGS = 'week-4-mon';
+  const row = { dayId: LEGS, rowId: `${LEGS}-1` };
+  const set = { reps: 8, load: null, repsLeft: null };
+  const squatDay = (): PlannerSource => onDay(openOn(days.workout), '2026-10-19');
+  const logSets = async (source: PlannerSource, count: number): Promise<void> => {
+    for (let n = 0; n < count; n += 1) await done(source, { kind: 'log_set', ...row, set });
+  };
+  const isDone = async (source: PlannerSource): Promise<boolean> => {
+    const links = await storeOf(source).getAssignmentsForTemplate(LEGS);
+    const { status } = await workoutOf(source);
+    expect(status).toBe(links.length > 0 ? 'done' : 'today');
+    return status === 'done';
+  };
+
+  it('is done with its last planned set, and not before', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    expect(await isDone(source)).toBe(false);
+    await logSets(source, 1);
+    expect(await isDone(source)).toBe(true);
+  });
+
+  it('is open again when that set is taken back', async () => {
+    const source = squatDay();
+    await logSets(source, 3);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('with sets left is done only when the lifter says so', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    await done(source, { kind: 'finish_today', dayId: LEGS });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(false);
+    await logSets(source, 1);
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('cannot be finished before a set of it is logged', async () => {
+    const source = squatDay();
+    const result = await send(source, { kind: 'finish_today', dayId: LEGS });
+    expect(result).toMatchObject({ outcome: 'refused', why: { code: 'nothing_logged' } });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('counts the sets the lifter wants today, not the planned ones', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    await done(source, { kind: 'sets_today', ...row, sets: 2 });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'sets_today', ...row, sets: 4 });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('keeps a link the coach made half way', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    const store = storeOf(source);
+    const [session] = await store.listSessions({ from: at('2026-10-19', '00:00'), kind: 'any' });
+    const link = { id: 'coach', sessionId: session!.id, workoutTemplateId: LEGS };
+    await store.putProgramAssignment({ ...link, assignedAt: at('2026-10-19') });
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(true);
+  });
+
+  it('waits for the lifts that are done on the units', async () => {
+    const source = openOn(days.workout);
+    const dumbbells = { dayId: 'week-3-wed', rowId: 'week-3-wed-3' };
+    for (let n = 0; n < 3; n += 1) await done(source, { kind: 'log_set', ...dumbbells, set });
+    expect((await workoutOf(source)).status).toBe('today');
   });
 });
 
@@ -186,6 +300,16 @@ describe('a bodyweight', () => {
     expect(result.outcome).toBe('refused');
   });
 });
+
+const YOU_CHANGED = { code: 'you_changed', text: 'You changed this.', numbers: [] };
+const shownIds = ({ weeks }: DraftView): string[] =>
+  weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts.map(({ rowId }) => rowId)));
+
+async function rowsOfLastBlock(source: PlannerSource) {
+  const { blocks } = await view(source, { page: 'program' });
+  const { weeks } = await view(source, { page: 'block', blockId: blocks.at(-1)!.blockId });
+  return weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts));
+}
 
 describe('Build a block', () => {
   const answersOf = async (source: PlannerSource): Promise<BlockAnswers> =>
@@ -279,6 +403,29 @@ describe('Build a block', () => {
     expect(planned[1]).toBe('not_set');
   });
 
+  it('keeps with the plan why each lift has its load, as the draft said it', async () => {
+    const source = openOn(days.review);
+    const before = await draftOf(source, { startsOn: '2026-11-02' });
+    const [first, second] = before.weeks[0]!.days[0]!.lifts;
+    const to = second!.swaps[0]!.lift.exerciseId;
+    const sets = { kind: 'sets', sets: first!.sets + 1 } as const;
+    await done(source, { kind: 'edit_draft', rowId: first!.rowId, edit: sets });
+    await done(source, { kind: 'edit_draft', rowId: second!.rowId, edit: { kind: 'swap', to } });
+    const shown = await view(source, { page: 'draft' });
+    await done(source, { kind: 'approve_draft' });
+
+    const planned = await rowsOfLastBlock(source);
+    const why = ({ weeks }: DraftView) =>
+      weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts.map((one) => one.reason)));
+    const asDrafted = why(before);
+    const isOwn = why(shown).map((_, at) => shownIds(shown)[at] === second!.rowId);
+    expect(planned.map(({ reason }) => reason)).toEqual(
+      asDrafted.map((reason, at) => (isOwn[at] ? YOU_CHANGED : reason)),
+    );
+    expect(asDrafted).not.toContain(null);
+    expect(asDrafted.map((reason) => reason!.code)).toContain('easy_week_planned');
+  });
+
   it('puts the chosen areas first when it is approved, and not before', async () => {
     const source = openOn(days.end);
     const firstNow = async (): Promise<string[]> =>
@@ -303,11 +450,20 @@ describe('Build a block', () => {
 describe('the weekly review', () => {
   it('is on Today until it is settled', async () => {
     const source = openOn(days.review);
-    const newsOf = async () => (await view(source, { page: 'today' })).news;
+    const newsOf = () => view(source, { page: 'today_review' });
     const { week, changes } = await view(source, { page: 'week_review' });
-    expect(await newsOf()).toEqual([{ kind: 'review_due', week, changes: changes.length }]);
+    expect(await newsOf()).toEqual({ kind: 'review_due', week, changes: changes.length });
     await done(source, { kind: 'settle_week', week, seen: changes.map(({ change }) => change) });
-    expect(await newsOf()).toEqual([{ kind: 'review_done', week }]);
+    expect(await newsOf()).toEqual({ kind: 'review_done', week });
+  });
+
+  it('never keeps the workout waiting, whichever was asked for first', async () => {
+    const source = openOn(days.review);
+    const shown: string[] = [];
+    const ask = (page: 'today' | 'today_review') =>
+      source.read({ page }).then(() => shown.push(page));
+    await Promise.all([ask('today_review'), ask('today')]);
+    expect(shown).toEqual(['today', 'today_review']);
   });
 
   it('compares each lift with the week before', async () => {
@@ -380,6 +536,11 @@ describe('the next block', () => {
     const source = openOn(days.end);
     const { draft } = await proposed(source);
     await done(source, { kind: 'approve_next_block' });
+    const why = draft.weeks.flatMap(({ days: d }) =>
+      d.flatMap(({ lifts }) => lifts.map(({ reason }) => reason)),
+    );
+    expect((await rowsOfLastBlock(source)).map(({ reason }) => reason)).toEqual(why);
+    expect(why).not.toContain(null);
     expect(await proposed(source)).toMatchObject({ isApproved: true, offers: [] });
     const { news } = await view(source, { page: 'today' });
     expect(news).toMatchObject([

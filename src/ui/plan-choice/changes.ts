@@ -3,6 +3,11 @@
 // The same change in several weeks is one line. A change in a column that no line can say still shows,
 // as a setting that differs: nothing may look equal that is not.
 
+import { withWeightReading } from '../../dashboard/spa/planned-weight-text.js';
+import type { LiftUnits } from '../../plan/lift-units.js';
+import type { PlannedLoadRow } from '../../plan/planned-load.js';
+import { readPlannedWeight } from '../../plan/planned-weight-view.js';
+import { isTargetLoadBasis, PLANNED_WEIGHT_SCALES } from '../../store/types.js';
 import { placedBlocks } from '../../sync/plan/calendars.js';
 import type { PlanDifference } from '../../sync/plan/differences.js';
 import { planRows, type AnyPlanRow, type PlanBody } from '../../sync/plan/schema.js';
@@ -12,8 +17,8 @@ import { datesText, weeksText } from './words.js';
 
 export interface LiftFacts {
   readonly name: string;
-  /** Two units pull one bar, so a load that does not say what it counts could be read two ways. */
-  readonly isSharedBar: boolean;
+  /** What holds its load, and so what a planned weight can count. */
+  readonly units: LiftUnits;
 }
 export type LiftLookup = (exerciseId: string) => LiftFacts;
 
@@ -92,7 +97,7 @@ function linesFor(difference: PlanDifference, bodies: Bodies, liftOf: LiftLookup
       ? []
       : [{ what: place.workout ? `${what}: ${name}` : name, sides }];
   });
-  return hasUnsaid(difference, said) ? [...lines, { what, sides: null }] : lines;
+  return hasUnsaid(difference, said, [one, other]) ? [...lines, { what, sides: null }] : lines;
 }
 
 function rowIn(
@@ -107,8 +112,14 @@ function rowIn(
 const presence = (is: 'only_first' | 'only_second', there: string): readonly [string, string] =>
   is === 'only_first' ? [there, ABSENT] : [ABSENT, there];
 
-const hasUnsaid = ({ values }: PlanDifference, said: readonly Said[]): boolean => {
-  const covered = new Set(said.flatMap(({ columns }) => columns));
+/** Also a column whose two values read the same: its line would show no difference. */
+const hasUnsaid = (
+  { values }: PlanDifference,
+  said: readonly Said[],
+  [one, other]: readonly [AnyPlanRow, AnyPlanRow],
+): boolean => {
+  const differing = said.filter((entry) => entry.text(one) !== entry.text(other));
+  const covered = new Set(differing.flatMap(({ columns }) => columns));
   return Object.keys(values).some((column) => !covered.has(column));
 };
 
@@ -189,7 +200,7 @@ function exerciseLines(
     [words.sets, ...extra].map(({ text: say }) => say(row)).join(' · ');
   return [
     ...(differing.length === 0 ? [] : [{ what, sides: [side(one!), side(other!)] as const }]),
-    ...(hasUnsaid(difference, said) ? [{ what, sides: null }] : []),
+    ...(hasUnsaid(difference, said, [one!, other!]) ? [{ what, sides: null }] : []),
   ];
 }
 
@@ -201,7 +212,7 @@ const exerciseWords = (liftOf: LiftLookup) =>
     },
     lift: { columns: ['exercise_id'], text: (row) => liftOf(String(row['exercise_id'])).name },
     load: {
-      columns: ['target_weight_lbs', 'target_weight_scale'],
+      columns: ['target_weight_lbs', 'target_weight_scale', 'target_load_basis'],
       text: (row) => loadText(row, liftOf(String(row['exercise_id']))),
     },
     effort: { columns: ['target_rpe', 'target_rir'], text: effortText },
@@ -221,13 +232,25 @@ function setsText(row: AnyPlanRow): string {
 }
 
 /** A load always says what it counts. One that nobody explained says that. */
-function loadText(row: AnyPlanRow, { isSharedBar }: LiftFacts): string {
-  const lbs = row['target_weight_lbs'];
-  if (lbs === null) return 'no weight set';
-  if (row['target_weight_scale'] === 'bar_total') return `${lbs} lb total`;
-  if (row['target_weight_scale'] === 'each_unit')
-    return isSharedBar ? `${lbs} lb each` : `${lbs} lb`;
-  return isSharedBar ? `${lbs} lb, each or total?` : `${lbs} lb`;
+function loadText(row: AnyPlanRow, { units }: LiftFacts): string {
+  const weight = weightOf(row);
+  if (weight.targetWeightLbs === undefined) return 'no weight set';
+  const reading = readPlannedWeight(weight, units);
+  // A total stands alone: two columns on a phone have no room for what each unit gets.
+  const shown = reading.counts === 'total' ? ({ counts: 'total' } as const) : reading;
+  return withWeightReading(`${weight.targetWeightLbs} lb`, shown, 'lbs');
+}
+
+function weightOf(row: AnyPlanRow): PlannedLoadRow {
+  const { target_weight_lbs: lbs, target_weight_scale: scale, target_load_basis: basis } = row;
+  const externalId = text(row, 'external_id');
+  const targetWeightScale = PLANNED_WEIGHT_SCALES.find((one) => one === scale);
+  return {
+    ...(typeof lbs === 'number' && { targetWeightLbs: lbs }),
+    ...(targetWeightScale && { targetWeightScale }),
+    targetLoadBasis: isTargetLoadBasis(basis) ? basis : undefined,
+    ...(externalId !== null && { externalId }),
+  };
 }
 
 function effortText(row: AnyPlanRow): string {

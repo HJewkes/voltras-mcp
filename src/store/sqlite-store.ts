@@ -53,6 +53,12 @@ import { inMigrationTransaction } from './migration-transaction.js';
 import { migrateV56ToV57 } from './migrations/v57-sync-state.js';
 import { migrateV57ToV58 } from './migrations/v58-draft-answers.js';
 import { migrateV58ToV59 } from './migrations/v59-plan-sync.js';
+import {
+  LOAD_REASON_DDL,
+  migrateV59ToV60,
+  TARGET_LOAD_BASIS_DDL,
+} from './migrations/v60-plan-load-reason.js';
+import { keptReasonFromJson } from './kept-reason.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
   BODY_METRIC_DATE_PRECISIONS,
@@ -168,6 +174,7 @@ import {
   type PlanImportTemplate,
   type PlanGoalKind,
   type StoredPlannedExercise,
+  isTargetLoadBasis,
   PLANNED_WEIGHT_SCALES,
   type PlannedWeightScale,
   type StoredTargetTempo,
@@ -219,7 +226,7 @@ import {
   type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 59;
+export const SCHEMA_VERSION = 60;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -1175,7 +1182,11 @@ const SCHEMA_SQL = `
     -- v14. tc:item:<id> for a TrueCoach import; see workout_templates above.
     external_id TEXT,
     -- v56 (VW-1176). What target_weight_lbs counts; NULL means not known.
-    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL}
+    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL},
+    -- v60 (VW-1298). Why the row has its load, as a code and its data; NULL means not known.
+    load_reason_json ${LOAD_REASON_DDL},
+    -- v60. For two dumbbells, what target_weight_lbs counts; NULL means not known.
+    target_load_basis ${TARGET_LOAD_BASIS_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_planned_exercises_template
     ON planned_exercises(workout_template_id, order_index);
@@ -3764,8 +3775,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
     target_velocity_loss_pct, rest_learning, external_id, target_rir,
-    target_weight_scale)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_weight_scale, load_reason_json, target_load_basis)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3784,7 +3795,9 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    rest_learning = excluded.rest_learning,
    external_id = excluded.external_id,
    target_rir = excluded.target_rir,
-   target_weight_scale = excluded.target_weight_scale`;
+   target_weight_scale = excluded.target_weight_scale,
+   load_reason_json = excluded.load_reason_json,
+   target_load_basis = excluded.target_load_basis`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3816,6 +3829,8 @@ interface PlannedExerciseRow {
   external_id: string | null;
   target_rir: number | null;
   target_weight_scale: string | null;
+  load_reason_json: string | null;
+  target_load_basis: string | null;
 }
 
 interface ProgramAssignmentRow {
@@ -5494,6 +5509,8 @@ export class SqliteSessionStore implements SessionStore {
       e.externalId ?? null,
       e.targetRir ?? null,
       e.targetWeightScale ?? null,
+      e.loadReason === undefined ? null : JSON.stringify(e.loadReason),
+      e.targetLoadBasis ?? null,
     );
   }
 
@@ -5635,6 +5652,7 @@ export class SqliteSessionStore implements SessionStore {
       existing?.target_rir ?? null,
       // Set only when the lifter's earlier answer still stands (`keepAnsweredWeight`).
       next.targetWeightScale ?? null,
+      ...keptWithWeight(existing, next),
     );
   }
 
@@ -5707,6 +5725,11 @@ export class SqliteSessionStore implements SessionStore {
         return true;
       }),
     );
+  }
+
+  async deleteProgramAssignment(id: string): Promise<void> {
+    this.db.prepare(`DELETE FROM program_assignments WHERE id = ?`).run(id);
+    return Promise.resolve();
   }
 
   /** The session's earliest link to the same planned lift, or else the same template. */
@@ -6594,6 +6617,14 @@ export class SqliteSessionStore implements SessionStore {
     if (filter?.userResponse !== undefined) {
       clauses.push('user_response = ?');
       bindings.push(filter.userResponse);
+    }
+    if (filter?.issuedFrom !== undefined) {
+      clauses.push('issued_at >= ?');
+      bindings.push(filter.issuedFrom);
+    }
+    if (filter?.issuedBefore !== undefined) {
+      clauses.push('issued_at < ?');
+      bindings.push(filter.issuedBefore);
     }
     const rows = this.db
       .prepare(
@@ -8053,6 +8084,9 @@ function applyMigrations(db: SqlDriver): void {
   if (current <= 58) {
     migrateV58ToV59(db);
   }
+  if (current <= 59) {
+    migrateV59ToV60(db);
+  }
 }
 
 function probeWriteLock(db: SqlDriver, path: string): void {
@@ -9165,6 +9199,17 @@ function keepAnsweredWeight(
   return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };
 }
 
+/** The reason and the basis, while the row still has the lift and the weight they were about. */
+function keptWithWeight(
+  row: PlannedExerciseRow | undefined,
+  next: StoredPlannedExercise,
+): [string | null, string | null] {
+  const isSame =
+    row?.exercise_id === next.exerciseId &&
+    (row.target_weight_lbs ?? undefined) === next.targetWeightLbs;
+  return isSame ? [row.load_reason_json, row.target_load_basis] : [null, null];
+}
+
 function sameExercise(row: PlannedExerciseRow | undefined, next: StoredPlannedExercise): boolean {
   if (row === undefined) return false;
   return (
@@ -9239,6 +9284,9 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (isPlannedWeightScale(row.target_weight_scale)) {
     out.targetWeightScale = row.target_weight_scale;
   }
+  const loadReason = keptReasonFromJson(row.load_reason_json);
+  if (loadReason !== undefined) out.loadReason = loadReason;
+  if (isTargetLoadBasis(row.target_load_basis)) out.targetLoadBasis = row.target_load_basis;
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
   if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;

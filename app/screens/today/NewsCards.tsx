@@ -5,8 +5,8 @@ import { dayDate, shortDate, weekdayName } from '../../../src/ui/planner/dates';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
-import type { TodayNews } from '../../../src/ui/planner/types';
-import { usePlannerSend } from '../../../src/ui/planner/use-planner';
+import type { ReviewNews, TodayNews } from '../../../src/ui/planner/types';
+import { usePlanner, usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { AnswerNote } from './AnswerNote';
 import { Wrap } from './layout';
@@ -18,7 +18,14 @@ const keyOf = (one: TodayNews): string =>
   'day' in one ? `${one.kind}/${one.day.dayId}` : one.kind;
 
 export function NewsCards({ news }: { news: readonly TodayNews[] }) {
-  return news.map((one) => <NewsCard key={keyOf(one)} news={one} />);
+  return (
+    <>
+      {news.map((one) => (
+        <NewsCard key={keyOf(one)} news={one} />
+      ))}
+      <ReviewNewsCard />
+    </>
+  );
 }
 
 function NewsCard({ news }: { news: TodayNews }) {
@@ -29,9 +36,6 @@ function NewsCard({ news }: { news: TodayNews }) {
       return <ChangedCard news={news} />;
     case 'back_after_break':
       return <BackCard news={news} />;
-    case 'review_due':
-    case 'review_done':
-      return <ReviewCard news={news} />;
     case 'block_finished':
     case 'next_block_set':
       return <BlockCard news={news} />;
@@ -106,7 +110,13 @@ function BackCard({ news }: { news: News<'back_after_break'> }) {
   );
 }
 
-function ReviewCard({ news }: { news: News<'review_due' | 'review_done'> }) {
+/** Comes after the rest of the page, which does not wait for it. */
+function ReviewNewsCard() {
+  const look = usePlanner({ page: 'today_review' });
+  return look.kind === 'found' ? <ReviewCard news={look.view} /> : null;
+}
+
+function ReviewCard({ news }: { news: ReviewNews }) {
   const { go } = useNavigation();
   const open = (): void => go({ screen: 'review', at: 'week' });
   if (news.kind === 'review_done') {

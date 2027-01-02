@@ -31,7 +31,7 @@ import { coachState } from './coach.js';
 import { draftName, draftView } from './draft-view.js';
 import { blockSummary } from './dress.js';
 import { readGoals } from './goals.js';
-import { keep, readKept } from './kept.js';
+import { keep, readKept } from '../../../plan/kept.js';
 import { AREAS, areasOf } from './first-areas.js';
 import { openDraft } from './open-draft.js';
 import { readDatedBlocks, readEasy, type DatedBlock, type StoredWeek } from './plan.js';

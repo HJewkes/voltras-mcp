@@ -15,7 +15,7 @@ const LIFTS: Record<string, string> = {
 
 export const madeUpLift: LiftLookup = (id) => ({
   name: LIFTS[id] ?? id,
-  isSharedBar: id === 'squat',
+  units: id === 'squat' ? 'shared_bar' : id === 'split-squat' ? 'two_dumbbells' : 'one_unit',
 });
 
 /** Every column of a row null, then the given ones. */

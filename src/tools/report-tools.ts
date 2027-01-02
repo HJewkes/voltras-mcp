@@ -38,6 +38,7 @@ import { checkFeatureGate } from '../store/baseline-gate.js';
 import { readLiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad } from '../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../plan/planned-weight-view.js';
+import { readTodaysRow, readTodaysRows } from '../plan/todays-plan.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -420,10 +421,10 @@ async function plannedExercisesFor(
   assignment: { plannedExerciseId?: string; workoutTemplateId?: string },
 ): Promise<StoredPlannedExercise[]> {
   if (assignment.workoutTemplateId !== undefined) {
-    return await state.store.getPlannedExercisesForTemplate(assignment.workoutTemplateId);
+    return await readTodaysRows(state.store, assignment.workoutTemplateId);
   }
   if (assignment.plannedExerciseId === undefined) return [];
-  const one = await state.store.getPlannedExercise(assignment.plannedExerciseId);
+  const one = await readTodaysRow(state.store, assignment.plannedExerciseId);
   return one === undefined ? [] : [one];
 }
 

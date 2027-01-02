@@ -122,6 +122,7 @@ function makeStore(): FakeStore {
     getWorkoutTemplate: vi.fn(async () => undefined),
     getWorkoutTemplatesForWeek: vi.fn(async () => []),
     putPlannedExercise: vi.fn(async () => {}),
+    listAdvisoryDecisions: vi.fn(async () => []),
     getPlannedExercisesForTemplate: vi.fn(async () => []),
     putProgramAssignment: vi.fn(async () => {}),
     getAssignmentsForSession: vi.fn(async () => []),

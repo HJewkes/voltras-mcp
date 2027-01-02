@@ -32,7 +32,8 @@ import { randomUUID } from '../host/ids.js';
 
 import { todayLocal } from '../analytics/training-days.js';
 import { readLiftUnits, type LiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';
-import { stampWeightScale } from '../plan/planned-scale.js';
+import { keptReason, loadReason } from '../coaching/load-reasons.js';
+import { stampLoadReason, stampWeightScale } from '../plan/planned-scale.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../plan/current-block.js';
 
 import {
@@ -345,6 +346,9 @@ export interface CreatePlannedExerciseBody extends TargetFieldsBody {
   exerciseId?: unknown;
 }
 
+/** A number typed on the dashboard. Nobody is asked there what a pair of dumbbells' number counts. */
+const BY_LIFTER = { reason: keptReason(loadReason('you_changed')) };
+
 /** Append a planned exercise to a template, at the end of its current order. */
 export async function createPlannedExercise(
   store: DashboardPlanStore,
@@ -372,7 +376,8 @@ export async function createPlannedExercise(
     if (goalKind !== null) written.goalKind = goalKind;
   }
   const lift = await readLiftUnits(units, exerciseId);
-  const plannedExercise = stampWeightScale(written, undefined, lift);
+  const scaled = stampWeightScale(written, undefined, lift);
+  const plannedExercise = stampLoadReason(scaled, undefined, BY_LIFTER);
   assertRowIsValid(plannedExercise);
   await store.putPlannedExercise(plannedExercise);
   return { plannedExercise };
@@ -402,7 +407,8 @@ export async function updatePlannedExercise(
   const updated = await store.patchPlannedExercise(plannedExerciseId, (existing) => {
     const readThisLift = before?.exerciseId === existing.exerciseId;
     const row = applyUpdate(existing, body, { targetSets, orderIndex });
-    return stampWeightScale(row, existing, (readThisLift && lift) || 'unreadable');
+    const scaled = stampWeightScale(row, existing, (readThisLift && lift) || 'unreadable');
+    return stampLoadReason(scaled, existing, BY_LIFTER);
   });
   if (updated === undefined) {
     throw new PlanApiError(

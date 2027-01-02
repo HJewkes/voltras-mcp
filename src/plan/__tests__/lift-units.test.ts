@@ -30,7 +30,13 @@ function source(...setups: StoredExerciseSetup[]): LiftUnitsSource {
     store: { listExerciseSetups: () => Promise.resolve(setups) },
     exercises: {
       getById: (id) =>
-        id === BARBELL_ID ? ({ id, cableEquivalent: false } as Exercise) : undefined,
+        id === BARBELL_ID
+          ? ({
+              id,
+              cableEquivalent: false,
+              equipment: [{ category: 'barbell' }],
+            } as Exercise)
+          : undefined,
     },
   };
 }

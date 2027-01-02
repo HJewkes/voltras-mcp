@@ -6,7 +6,8 @@
 // its reps must not turn "not known" into a fact, nor turn a total into one unit's setting
 // because the card has changed since.
 
-import type { PlannedWeightScale, StoredPlannedExercise } from '../store/types.js';
+import type { KeptReason } from '../store/kept-reason.js';
+import type { PlannedWeightScale, StoredPlannedExercise, TargetLoadBasis } from '../store/types.js';
 import type { LiftUnits } from './lift-units.js';
 
 type WeightedRow = Pick<
@@ -44,4 +45,48 @@ function writtenScale(
 function scaleOf(lift: LiftUnits): PlannedWeightScale | undefined {
   if (lift === 'shared_bar') return 'bar_total';
   return lift === 'separate' || lift === 'one_unit' ? 'each_unit' : undefined;
+}
+
+type ReasonedRow = Pick<
+  StoredPlannedExercise,
+  'exerciseId' | 'targetWeightLbs' | 'targetLoadBasis' | 'loadReason'
+>;
+
+/** Whose number a written weight is, and what it counts when they said so. */
+export interface Stated {
+  readonly reason: KeptReason;
+  readonly basis?: TargetLoadBasis | undefined;
+}
+
+/**
+ * `next` with why it has its load, and for two dumbbells what its weight counts (VW-1298). The same
+ * weight on the same lift is not a new statement, so what `previous` said of it stands.
+ */
+export function stampLoadReason<T extends ReasonedRow>(
+  next: T,
+  previous: ReasonedRow | undefined,
+  { reason, basis }: Stated,
+): T {
+  const { loadReason: _reason, targetLoadBasis: _basis, ...unstamped } = next;
+  const isSame =
+    previous?.exerciseId === next.exerciseId && previous.targetWeightLbs === next.targetWeightLbs;
+  // With no weight there is nothing for anybody to have set.
+  const loadReason = isSame ? previous.loadReason : next.targetWeightLbs && reason;
+  const targetLoadBasis = basis ?? (isSame ? previous.targetLoadBasis : undefined);
+  return {
+    ...unstamped,
+    ...(loadReason ? { loadReason } : {}),
+    ...(targetLoadBasis === undefined ? {} : { targetLoadBasis }),
+  } as T;
+}
+
+/** A pair's weight as that of one of the two, which is how sets are logged and loads are shown. */
+export function eachDumbbell<
+  T extends {
+    targetWeightLbs?: number | undefined;
+    targetLoadBasis?: TargetLoadBasis | undefined;
+  },
+>(row: T): T {
+  if (row.targetLoadBasis !== 'dumbbell_pair' || row.targetWeightLbs === undefined) return row;
+  return { ...row, targetWeightLbs: row.targetWeightLbs / 2, targetLoadBasis: 'dumbbell_each' };
 }

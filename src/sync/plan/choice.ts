@@ -1,7 +1,7 @@
 // What happens when a plan was changed on two devices (VW-1304). Nothing is merged row by row: a mix
 // of two plans is a plan nobody made. Both are kept until the lifter chooses.
 
-import { compareText } from '../document/canonical-json.js';
+import { canonicalJson, compareText } from '../document/canonical-json.js';
 import { type Sha256 } from '../document/version.js';
 import { type Merged, type MergeSide } from '../workout/merge.js';
 import { sameValue } from '../workout/tombstones.js';
@@ -22,26 +22,50 @@ import {
 } from './schema.js';
 
 /**
- * Settles two open versions when there is nothing to choose: they hold the same plan, or only one of them
- * differs from the version both were made from. Otherwise `null`: ask the lifter.
+ * Settles two open versions when there is nothing to choose: they plan the same training, or only one of
+ * them differs from the version both were made from. Otherwise `null`: ask the lifter.
+ *
+ * Why a load is what it is plans nothing, and the screen has no difference to show for it, so it alone
+ * is never a question. One plan is taken whole, its reasons with it, and every device takes the same.
  */
 export function mergePlans(
   base: PlanBody | null,
   a: MergeSide<PlanBody>,
   b: MergeSide<PlanBody>,
 ): Merged<PlanBody> | null {
-  const [one, other] = [arrangePlan(a.body), arrangePlan(b.body)];
-  if (sameValue(one, other)) return { body: one, notes: [] };
+  const [one, other] = inOneOrder(arrangePlan(a.body), arrangePlan(b.body));
+  const before = base === null ? null : arrangePlan(base);
+  // With the reasons first: a reason that changed on one device alone still reaches the others.
+  const settled = onlyChange(before, one, other);
+  if (settled !== null) return { body: settled, notes: [] };
+  const [plainOne, plainOther] = [withoutReasons(one), withoutReasons(other)];
   // Both deleted the same row, each at its own time. The plans say the same, so nobody is asked.
-  if (sameValue({ ...one, deleted: [] }, { ...other, deleted: [] })) {
+  if (sameValue({ ...plainOne, deleted: [] }, { ...plainOther, deleted: [] })) {
     return { body: withDeleted(one, [...one.deleted, ...other.deleted]), notes: [] };
   }
-  if (base === null) return null;
-  const before = arrangePlan(base);
-  if (sameValue(one, before)) return { body: other, notes: [] };
-  if (sameValue(other, before)) return { body: one, notes: [] };
+  if (before === null) return null;
+  const plainBefore = withoutReasons(before);
+  if (sameValue(plainOne, plainBefore)) return { body: other, notes: [] };
+  if (sameValue(plainOther, plainBefore)) return { body: one, notes: [] };
   return null;
 }
+
+/** The same order on every device, whichever version each one calls its own. */
+function inOneOrder(a: PlanBody, b: PlanBody): [PlanBody, PlanBody] {
+  return compareText(canonicalJson(a), canonicalJson(b)) <= 0 ? [a, b] : [b, a];
+}
+
+/** The version that changed while the other stayed as both were made from, or `null`. */
+function onlyChange(before: PlanBody | null, one: PlanBody, other: PlanBody): PlanBody | null {
+  if (before === null) return null;
+  if (sameValue(one, before)) return other;
+  return sameValue(other, before) ? one : null;
+}
+
+const withoutReasons = (body: PlanBody): PlanBody => ({
+  ...body,
+  exercises: body.exercises.map((row) => ({ ...row, load_reason_json: null })),
+});
 
 /** A plan that was not chosen, and when the server got it. */
 export interface PassedOverPlan {

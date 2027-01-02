@@ -54,6 +54,13 @@ describe('which page Today is', () => {
     expect(subOf({ ...view, workout })).toBe('Mon, Jan 11. Upper A, 13 sets');
   });
 
+  test('done once its workout is done, so nothing offers to start it again', async () => {
+    const view = await todayOn('workout');
+    const workout = { ...view.workout!, status: 'done' as const };
+    expect(pageOf({ ...view, workout }).kind).toBe('done');
+    expect(subOf({ ...view, workout })).toBe('Mon, Jan 11. Upper A is done');
+  });
+
   test('done once the day of the week is done', async () => {
     const view = await todayOn('workout');
     const days = view.week!.days.map((day) =>
@@ -107,7 +114,8 @@ test('a short day names what it leaves out', async () => {
   const dropped = new Set(workout!.shortDrops.map(({ exerciseId }) => exerciseId));
   const lifts = workout!.lifts.filter(({ lift }) => !dropped.has(lift.exerciseId));
   expect(shortText({ ...workout!, lifts, isShort: true })).toBe(
-    '13 sets becomes 9. Left out: Dumbbell Lateral Raise, Cable Chest Fly.',
+    '13 sets becomes 11. Left out: Cable Chest Fly. ' +
+      'The first lift for each muscle stays, and so does everything you put first.',
   );
 });
 

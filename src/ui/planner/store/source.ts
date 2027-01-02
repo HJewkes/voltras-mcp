@@ -21,7 +21,7 @@ import {
 import { readOnce } from './read-once.js';
 import { openReads, type PlannerDeps, type Reads } from './reads.js';
 import { readReviewPage } from './review.js';
-import { readToday } from './today.js';
+import { readToday, readTodaysReview } from './today.js';
 
 export type { PlannerDeps } from './reads.js';
 
@@ -41,6 +41,8 @@ function readPage(reads: Reads, query: PlannerQuery): Promise<PlannerRead<unknow
   switch (query.page) {
     case 'today':
       return readToday(reads);
+    case 'today_review':
+      return readTodaysReview(reads);
     case 'program':
       return readProgram(reads);
     case 'block':
@@ -76,6 +78,9 @@ function readPage(reads: Reads, query: PlannerQuery): Promise<PlannerRead<unknow
   }
 }
 
+/** Lets everything asked for at the same moment go first: this one is slow, and can come late. */
+const afterTheRest = (): Promise<void> => new Promise((resolve) => void setTimeout(resolve, 0));
+
 class StoreSource implements PlannerSource {
   private readonly listeners = new Set<() => void>();
   private last: Promise<unknown> = Promise.resolve();
@@ -84,7 +89,8 @@ class StoreSource implements PlannerSource {
 
   constructor(private readonly deps: PlannerDeps) {}
 
-  read<Q extends PlannerQuery>(query: Q): Promise<PlannerRead<ViewOf<Q>>> {
+  async read<Q extends PlannerQuery>(query: Q): Promise<PlannerRead<ViewOf<Q>>> {
+    if (query.page === 'today_review') await afterTheRest();
     return this.inTurn(async () => {
       const deps = { ...this.deps, store: readOnce(this.deps.store) };
       const kind = deps.isPractice && LOOKS_BACK.includes(query.page) ? 'any' : 'training';

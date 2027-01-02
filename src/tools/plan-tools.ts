@@ -102,6 +102,7 @@ import {
   type StoredWorkoutTemplate,
   type TrainingFocus,
 } from '../store/types.js';
+import { defaultLoadBasis } from '../exercises/load-basis.js';
 import { wrapHandler } from './helpers.js';
 import { assertCreateKeepsSchedule, calendarOf, datingRow } from './plan-schedule-tools.js';
 import { climbWeeksPassed } from '../analytics/lift-gap.js';
@@ -133,7 +134,9 @@ import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../plan/planned-weight-view.js';
-import { stampWeightScale } from '../plan/planned-scale.js';
+import { keptReason, loadReason } from '../coaching/load-reasons.js';
+import { stampLoadReason, stampWeightScale } from '../plan/planned-scale.js';
+import { readTodaysRow, readTodaysRows } from '../plan/todays-plan.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
   computeProgressionDelta,
@@ -329,7 +332,8 @@ const PLAN_NEXT_WORKOUT_DESCRIPTION =
   '`kind: "no_load"` means set nothing from the plan and ask what `note` says; ' +
   '`joining: "not_stated"` means no card says how two units are joined, so ask before two units ' +
   'use it; `scale: "not_stored"` means the row never said what its number counts, so ask before ' +
-  'the first set. With `programId`, that program is walked in ' +
+  'the first set. The rows are as the lifter changed them for today on the phone; the plan keeps ' +
+  'its own, so do not write these back to it. With `programId`, that program is walked in ' +
   'order. Without it, the plan in force today decides (plan.current_block): in a CURRENT ' +
   'dated block only that block is walked; when no block is dated, the newest program with ' +
   'workouts left is walked. In a GAP (a dated block ended and none is current) or BEFORE ' +
@@ -947,7 +951,12 @@ async function createPlannedExercise(
     ...(replaced?.externalId !== undefined ? { externalId: replaced.externalId } : {}),
   };
   const units = await readLiftUnits(state, written.exerciseId);
-  const plannedExercise = stampWeightScale(written, replaced, units);
+  refuseBasis(state, input);
+  const scaled = stampWeightScale(written, replaced, units);
+  const plannedExercise = stampLoadReason(scaled, replaced, {
+    reason: keptReason(loadReason('coach_set')),
+    basis: input.targetLoadBasis,
+  });
   const refusal = validatePrescription(plannedExercise);
   if (refusal !== null) throw new ToolError('INVALID_INPUT', refusal.message, refusal.field);
   await state.store.putPlannedExercise(plannedExercise);
@@ -962,6 +971,19 @@ async function createPlannedExercise(
     warnings,
     ...(swapCheck !== null ? { swapCheck } : {}),
   };
+}
+
+/** One dumbbell or the pair is a question only where there are two. */
+function refuseBasis(
+  { exercises }: ServerState,
+  { exerciseId, targetWeightLbs, targetLoadBasis }: z.infer<typeof PlanExerciseCreateInput>,
+): void {
+  if (targetLoadBasis === undefined) return;
+  const exercise = exercises.getById(exerciseId);
+  const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
+  if (isPair && targetWeightLbs !== undefined) return;
+  const message = '`targetLoadBasis` needs a weight on a lift done with two dumbbells.';
+  throw new ToolError('INVALID_INPUT', message, 'targetLoadBasis');
 }
 
 /** The goal and rest fields as stored: an omitted kind takes the default, and learning states itself. */
@@ -1616,7 +1638,7 @@ async function walkForNextWorkout(
       for (const template of await state.store.getWorkoutTemplatesForWeek(week.id)) {
         if (dropped.has(template.id)) continue;
         if (await isWorkoutDone(state.store, template.id)) continue;
-        const plannedExercises = await state.store.getPlannedExercisesForTemplate(template.id);
+        const plannedExercises = await readTodaysRows(state.store, template.id);
         return { template, plannedExercises, block, week };
       }
     }
@@ -2436,11 +2458,11 @@ async function plannedExercisesForAssignment(
   assignment: StoredProgramAssignment,
 ): Promise<StoredPlannedExercise[]> {
   if (assignment.plannedExerciseId !== undefined) {
-    const one = await state.store.getPlannedExercise(assignment.plannedExerciseId);
+    const one = await readTodaysRow(state.store, assignment.plannedExerciseId);
     return one === undefined ? [] : [one];
   }
   if (assignment.workoutTemplateId !== undefined) {
-    return state.store.getPlannedExercisesForTemplate(assignment.workoutTemplateId);
+    return readTodaysRows(state.store, assignment.workoutTemplateId);
   }
   return [];
 }

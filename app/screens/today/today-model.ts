@@ -24,6 +24,8 @@ export type TodayPage =
   | { readonly kind: 'no_plan' };
 
 export function pageOf({ today, workout, week }: TodayView): TodayPage {
+  // A page with a workout on it offers to start it, so one that is done has the other page.
+  if (workout?.status === 'done') return { kind: 'done', day: workout };
   if (workout !== null) return { kind: 'workout', workout };
   const done = week?.days.find(({ on, status }) => on === today && status === 'done');
   if (done !== undefined) return { kind: 'done', day: done };
@@ -82,10 +84,11 @@ export function changedText({ name, status, on }: PlanDay): string {
   return on === null ? `${name} is moved.` : `${name} is now on ${weekdayName(on)}.`;
 }
 
-export const shortText = ({ plannedSets, shortDrops, ...day }: TodayWorkout): string =>
-  `${plural(plannedSets, 'set')} becomes ${setsIn(day)}. Left out: ${shortDrops
-    .map(({ name }) => name)
-    .join(', ')}.`;
+export function shortText({ plannedSets, shortDrops, shortReason, ...day }: TodayWorkout): string {
+  const names = shortDrops.map(({ name }) => name).join(', ');
+  const why = shortReason === null ? '' : ` ${shortReason.text}`;
+  return `${plural(plannedSets, 'set')} becomes ${setsIn(day)}. Left out: ${names}.${why}`;
+}
 
 const loadWords = (load: ReadLbs | null): string =>
   load === null ? 'load not recorded' : lbsText(load);

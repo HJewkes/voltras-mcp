@@ -217,12 +217,14 @@ function loadClause(exercise: NextWorkoutExercise, reEntry: ReEntryResult | unde
   const perUnitLbs = returnLoadLbs(reEntry.band, load.perUnitLbs);
   if (perUnitLbs === undefined) return '';
   const total = load.totalLbs === undefined ? {} : { totalLbs: perUnitLbs * 2 };
-  return fill(LINES.loadClauseReturn.text, { load: loadText({ perUnitLbs, ...total }) });
+  const scaled = { ...load, perUnitLbs, ...total };
+  return fill(LINES.loadClauseReturn.text, { load: loadText(scaled) });
 }
 
 /** Both numbers on a shared bar, so neither can be taken for the other. */
-function loadText({ perUnitLbs, totalLbs }: PlannedMessageLoad): string {
+function loadText({ perUnitLbs, totalLbs, perHand }: PlannedMessageLoad): string {
   const each = String(perUnitLbs);
+  if (perHand) return fill(LINES.loadPerHand.text, { each });
   if (totalLbs === undefined) return fill(LINES.loadOneUnit.text, { each });
   return fill(LINES.loadSharedBar.text, { total: String(totalLbs), each });
 }

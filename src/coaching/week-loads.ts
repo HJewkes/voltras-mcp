@@ -16,12 +16,13 @@ import {
   type ReturnStepGate,
 } from '../analytics/re-entry.js';
 import { loggedLoadStepLbs } from '../analytics/rir-effort-gate.js';
-import type { LiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, type LiftUnits } from '../plan/lift-units.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { selectWorkingSets } from '../store/working-sets.js';
 import { barStep } from '../tools/next-load-bar.js';
 import { repRangeOf } from './dose.js';
+import { loadReason } from './load-reasons.js';
 import { COACH_NUMBERS } from './numbers.js';
 import { COACH_CATALOG } from './pick-lifts.js';
 import {
@@ -76,7 +77,7 @@ export interface NextLoad {
 export function scaleOf(units: LiftUnits): LoadScale | null {
   if (units === 'unreadable') return null;
   if (units === 'shared_bar') return 'bar_total';
-  return units === 'no_unit' ? 'free_weight' : 'each_unit';
+  return isFreeWeight(units) ? 'free_weight' : 'each_unit';
 }
 
 /** How many units share the number. */
@@ -89,13 +90,6 @@ function settable(lbs: number, scale: LoadScale): number {
   const perUnit = Math.floor(lbs / unitsIn(scale) / stepLbs) * stepLbs;
   return Math.min(maxLbs, Math.max(minLbs, perUnit)) * unitsIn(scale);
 }
-
-export const loadText = ({ lbs, scale }: ScaledLbs): string => {
-  if (scale === 'free_weight') return `${lbs} lb`;
-  return scale === 'bar_total'
-    ? `${lbs} lb in total (${lbs / 2} on each unit)`
-    : `${lbs} lb on each unit`;
-};
 
 /** Finished work at a load in the scale the lift uses today: an older scale gives no number. */
 export function loadedSessions({ history }: Pick<WeekLift, 'history'>): LoadedSession[] {
@@ -211,19 +205,10 @@ function weeklyCap({ input, finished }: WeekContext, sessions: readonly LoadedSe
 }
 
 function stepReason(from: LoadedSession, { suggestion, row }: Judged, isCapped: boolean): Reason {
-  const at = loadText(from.top);
-  if (suggestion.delta < 0) {
-    return reasonOf('load_down', `Most sets at ${at} fell short of ${row.repsLow} reps.`);
-  }
-  if (suggestion.delta === 0) {
-    return reasonOf('load_holds', `You lifted ${at} last time, and it is still the right load.`);
-  }
-  const reached = `Most sets at ${at} reached ${highOf(row)} reps.`;
-  return isCapped
-    ? reasonOf('load_up_to_weekly_cap', `${reached} This is as much as one week may add.`, [
-        'mostLoadRisePerWeekLbsPerUnit',
-      ])
-    : reasonOf('load_up', reached);
+  const lifted = from.top;
+  if (suggestion.delta < 0) return loadReason('load_down', { lifted, reps: row.repsLow ?? 0 });
+  if (suggestion.delta === 0) return loadReason('load_holds', { lifted });
+  return loadReason(isCapped ? 'load_up_to_weekly_cap' : 'load_up', { lifted, reps: highOf(row) });
 }
 
 const highOf = (row: PlannedLift): number => row.repsHigh ?? row.repsLow ?? 0;
@@ -254,21 +239,16 @@ function coarseStep(
   const known = COACH_CATALOG.find(({ id }) => id === exerciseId);
   const high = highOf(row);
   const range = known === undefined ? null : repRangeOf(known, context.input.tier);
-  const at = `${loadText(from.top)} for ${high} reps`;
+  const did = { lifted: from.top, reps: high };
   if (range !== null && high < range.high) {
-    const text = `You did ${at}. One more rep is a smaller step than ${step} lb more.`;
-    const why = reasonOf('rep_before_coarse_step', text, [
-      'coarseLoadStepShare',
-      'repsAddedPerWeek',
-    ]);
+    const why = loadReason('rep_before_coarse_step', { ...did, stepLbs: step });
     const repGoal = Math.min(range.high, high + COACH_NUMBERS.repsAddedPerWeek.value);
     return { ...loadFrom(from, 'weekly_step', lbs, why), repGoal };
   }
   // The ordinary step knows what to offer when the week has no room left for a whole one.
   if (lbs + step > weeklyCap(context, sessions)) return null;
-  const floor = range === null ? '' : `, and the reps start again from ${range.low}`;
-  const text = `You did ${at}, the top of the range. The load goes up${floor}.`;
-  const why = reasonOf('load_up_after_reps', text, ['coarseLoadStepShare']);
+  const again = range === null ? {} : { againFrom: range.low };
+  const why = loadReason('load_up_after_reps', { ...did, ...again });
   const next = loadFrom(from, 'weekly_step', settable(lbs + step, scale), why);
   return { ...next, repFloor: range?.low ?? null };
 }
@@ -286,11 +266,8 @@ function isTooLight({ sets }: LiftSession, row: PlannedLift): boolean {
 }
 
 function tooLightReason(from: LoadedSession, row: PlannedLift): Reason {
-  const fewest = COACH_NUMBERS.repsLeftWhenTooLight.value;
-  const text =
-    `Every set at ${loadText(from.top)} reached ${highOf(row)} reps with ${fewest} or more ` +
-    'left, so it is too light.';
-  return reasonOf('load_too_light', text, ['repsLeftWhenTooLight']);
+  const repsLeft = COACH_NUMBERS.repsLeftWhenTooLight.value;
+  return loadReason('load_too_light', { lifted: from.top, reps: highOf(row), repsLeft });
 }
 
 function ordinaryStep(
@@ -349,12 +326,7 @@ const NO_OLD_LOAD = reasonOf(
 const holdAt = (since: LoadedSession | undefined): NextLoad =>
   since === undefined
     ? unchanged(NO_OLD_LOAD)
-    : loadFrom(
-        since,
-        'last_working_sets',
-        since.top.lbs,
-        reasonOf('return_holds', `You are coming back from a break, so stay at what you lifted.`),
-      );
+    : loadFrom(since, 'last_working_sets', since.top.lbs, loadReason('return_holds'));
 
 /** A scaled load that the lift's lightest setting is already above gives no number. */
 function scaled(from: LoadedSession, factor: number, rule: LoadSource['rule'], reason: Reason) {
@@ -373,7 +345,7 @@ function returnLoad(
   const before = standingBefore(sessions, firstBack);
   const since = sessions.filter(({ on }) => on >= firstBack).at(-1);
   if (before === undefined) return holdAt(since);
-  const light = reasonOf('return_window', 'You are just back from a break, so this starts light.');
+  const light = loadReason('return_window');
   if (phase === 'window') {
     return factor === null ? holdAt(since) : scaled(before, factor, 'return_window', light);
   }
@@ -390,9 +362,8 @@ function returnLoad(
   const gates = judge(context, lift, since, since)?.suggestion.gates ?? NO_GATES;
   const climb = { kind: 'ramp', ramp, stepGate: climbGate(context, lift) } as const;
   const { loadLbs } = decideRampLoad(gates, climb, since.top.lbs);
-  const goal = `the climb back to the ${loadText(before.top)} from before your break`;
-  const text = loadLbs > since.top.lbs ? `One step of ${goal}.` : `No step up yet in ${goal}.`;
-  return loadFrom(since, 'climb_back', loadLbs, reasonOf('climb_back', text));
+  const why = loadReason('climb_back', { goal: before.top, isStep: loadLbs > since.top.lbs });
+  return loadFrom(since, 'climb_back', loadLbs, why);
 }
 
 // --- a lift left out on its own ---
@@ -403,8 +374,7 @@ function afterLongGap(last: LoadedSession, on: string) {
   if (band === 'none') return null;
   const factor = RE_ENTRY_RULES[band].value.loadFactor;
   if (factor === null) return unchanged(NO_OLD_LOAD);
-  const text = `You have not done this lift for ${days} days, so it starts lighter.`;
-  return scaled(last, factor, 'lift_gap', reasonOf('lift_gap', text, ['recentHistoryDays']));
+  return scaled(last, factor, 'lift_gap', loadReason('lift_gap', { days }));
 }
 
 /** The climb back on one lift. Past its own number of weeks it only limits the ordinary step. */
@@ -420,9 +390,8 @@ function gapStep(
   const { loadLbs } = decideGapLoad(gates, read, from.top.lbs);
   const overdue = climbWeeksPassed(gap, context.on);
   if (overdue && (next.load?.lbs ?? 0) <= loadLbs) return next;
-  const step = loadLbs > from.top.lbs ? 'One step of' : 'No step up yet in';
-  const text = `${step} the climb back on a lift you had left out.`;
-  return loadFrom(from, 'lift_gap', loadLbs, reasonOf('lift_gap_climb', text));
+  const why = loadReason('lift_gap_climb', { isStep: loadLbs > from.top.lbs });
+  return loadFrom(from, 'lift_gap', loadLbs, why);
 }
 
 const openGap = (sessions: readonly LoadedSession[]): LiftGap | null =>
@@ -452,7 +421,7 @@ export function nextLoad(context: WeekContext, lift: WeekLift): NextLoad {
   if (stale !== null) return stale;
   const from = sessions.filter((session) => !wasEased(input, session.on)).at(-1) ?? last;
   const judgedOn = lastJudged(context, lift);
-  const stays = reasonOf('load_stays', `Stays at the ${loadText(from.top)} you last lifted.`);
+  const stays = loadReason('load_stays', { lifted: from.top });
   const held = loadFrom(from, 'last_working_sets', from.top.lbs, stays);
   if (judgedOn === undefined || judgedOn.on < finished.startsOn) return held;
   const judged = judge(context, lift, judgedOn, from);

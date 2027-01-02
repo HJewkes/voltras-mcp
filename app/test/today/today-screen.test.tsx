@@ -2,7 +2,13 @@ import { render, screen } from '@testing-library/react-native';
 import { addDays } from '../../../src/ui/planner/dates';
 import { because } from '../../../src/ui/planner/made-up/reasons';
 import { MADE_UP_DAYS } from '../../../src/ui/planner/made-up/year';
-import type { BlockSummary, PlanLoad, TodayNews, TodayView } from '../../../src/ui/planner/types';
+import type {
+  BlockSummary,
+  PlanLoad,
+  ReviewNews,
+  TodayNews,
+  TodayView,
+} from '../../../src/ui/planner/types';
 import { PlannerProvider } from '../../../src/ui/planner/use-planner';
 import { TodayScreen } from '../../screens/today/TodayScreen';
 import { NavigationProvider } from '../../src/frame/navigation';
@@ -108,13 +114,6 @@ describe('the news', () => {
     ...{ startsOn: '2027-02-15', endsOn: '2027-03-21' },
   };
   const LINKS: [string, TodayNews, string, string][] = [
-    [
-      'a review that is due',
-      { kind: 'review_due', week: 2, changes: 1 },
-      'Review the week',
-      '/review',
-    ],
-    ['a review that is done', { kind: 'review_done', week: 2 }, 'Look again', '/review'],
     ['a finished block', { kind: 'block_finished', block }, 'See your results', '/review/block'],
     ['the next block', { kind: 'next_block_set', block }, 'See the block', '/program/block/b10'],
     [
@@ -131,6 +130,18 @@ describe('the news', () => {
     const { tap, sent } = await openToday({ change: withNews(news) });
     await tap(button);
     expect(pathNow()).toBe(path);
+    expect(sent).toEqual([]);
+  });
+
+  const REVIEWS: [string, ReviewNews, string][] = [
+    ['due', { kind: 'review_due', week: 2, changes: 1 }, 'Review the week'],
+    ['done', { kind: 'review_done', week: 2 }, 'Look again'],
+  ];
+  test.each(REVIEWS)('a review that is %s opens its own place', async (_, review, button) => {
+    const { tap, sent } = await openToday({ review });
+    await screen.findByText(button);
+    await tap(button);
+    expect(pathNow()).toBe('/review');
     expect(sent).toEqual([]);
   });
 
@@ -152,8 +163,8 @@ describe('the news', () => {
   });
 
   test('a review with no changes says so', async () => {
-    await openToday({ change: withNews({ kind: 'review_due', week: 2, changes: 0 }) });
-    expect(screen.getByText('No changes for next week.')).toBeOnTheScreen();
+    await openToday({ review: { kind: 'review_due', week: 2, changes: 0 } });
+    expect(await screen.findByText('No changes for next week.')).toBeOnTheScreen();
   });
 
   test('a missed day with no free day can only be skipped', async () => {

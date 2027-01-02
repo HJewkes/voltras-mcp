@@ -203,7 +203,7 @@ describe('v27 -> v28 migration', () => {
         const version = db.prepare('PRAGMA user_version').get() as unknown as {
           user_version: number;
         };
-        expect(version.user_version).toBe(59);
+        expect(version.user_version).toBe(60);
       } finally {
         db.close();
       }

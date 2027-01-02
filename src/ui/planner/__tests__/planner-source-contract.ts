@@ -152,13 +152,16 @@ function describeToday(given: PlannerUnderTest): void {
 
     it('leaves out the lifts a short day named, and brings them back', async () => {
       const source = given.workoutDay();
-      const { dayId, lifts, shortDrops } = await workoutOf(source);
+      const { dayId, lifts, shortDrops, shortReason } = await workoutOf(source);
+      expect(shortDrops.length).toBeGreaterThan(0);
+      expect(shortReason).toMatchObject({ code: 'short_day' });
       await source.answer({ kind: 'short_today', dayId, isShort: true }, tap());
       const short = await workoutOf(source);
       await source.answer({ kind: 'short_today', dayId, isShort: false }, tap());
 
       const dropped = new Set(shortDrops.map(({ exerciseId }) => exerciseId));
       expect(short.lifts).toEqual(lifts.filter(({ lift }) => !dropped.has(lift.exerciseId)));
+      expect(short).toMatchObject({ isShort: true, shortDrops, shortReason });
       expect((await workoutOf(source)).lifts).toEqual(lifts);
     });
   });
@@ -177,6 +180,20 @@ function describeAnswers(given: PlannerUnderTest): void {
 
       const row = (await workoutOf(source)).lifts.find((one) => one.rowId === rowId);
       expect(row?.logged).toEqual([set]);
+    });
+
+    it('that the workout is done is kept, and refused when nothing of it was logged', async () => {
+      const source = given.workoutDay();
+      const { dayId, lifts, status } = await workoutOf(source);
+      const finish = { kind: 'finish_today', dayId } as const;
+      const refused = { outcome: 'refused', why: { code: 'nothing_logged' } };
+      expect(await source.answer(finish, tap())).toMatchObject(refused);
+      const { rowId } = lifts.find(({ lift }) => lift.freeWeight !== null)!;
+      const set = { reps: 10, load: null, repsLeft: null };
+      await source.answer({ kind: 'log_set', dayId, rowId, set }, tap());
+      expect([status, (await workoutOf(source)).status]).toEqual(['today', 'today']);
+      expect(await source.answer(finish, tap())).toEqual({ outcome: 'done' });
+      expect(await workoutOf(given.reopen(source))).toMatchObject({ dayId, status: 'done' });
     });
 
     it('tells every screen, until it stops listening', async () => {
@@ -217,6 +234,17 @@ function describeMissingPage(given: PlannerReads): void {
 function describeReview(given: PlannerUnderTest): void {
   describe('the weekly review', () => {
     const review = (source: PlannerSource) => view(source, { page: 'week_review' });
+
+    it('is spoken of on Today until the week is settled', async () => {
+      const source = given.reviewDay();
+      const news = () => view(source, { page: 'today_review' });
+      const { week, changes } = await review(source);
+      expect(await news()).toEqual({ kind: 'review_due', week, changes: changes.length });
+
+      const seen = changes.map(({ change }) => change);
+      await source.answer({ kind: 'settle_week', week, seen }, tap());
+      expect(await news()).toEqual({ kind: 'review_done', week });
+    });
 
     it('changes next week only where the answer is yes', async () => {
       const source = given.reviewDay();

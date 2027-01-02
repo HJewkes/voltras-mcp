@@ -10,7 +10,6 @@ import type {
   CoachInput,
   DoneDay,
   LifterReport,
-  LoadScale,
   PlannedDay,
   PlannedLift,
   PlannedWeek,
@@ -22,6 +21,7 @@ import { addDays, type BlockCalendar } from '../plan/block-calendar.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { droppedDayIds, WEEK_CHANGE_CODE } from '../plan/dropped-days.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
+import { coachedWeight } from '../plan/planned-weight-view.js';
 import { COMMITMENT_WEEKDAYS } from '../schemas/accountability.js';
 import type { ServerState } from '../state/server-state.js';
 import {
@@ -234,7 +234,6 @@ export function weekdayOf(label: string | undefined): Weekday | null {
 }
 
 function plannedLift(row: StoredPlannedExercise, units: LiftUnits): PlannedLift {
-  const lbs = row.targetWeightLbs;
   return {
     rowId: row.id,
     exerciseId: row.exerciseId,
@@ -243,20 +242,8 @@ function plannedLift(row: StoredPlannedExercise, units: LiftUnits): PlannedLift 
     repsHigh: row.targetRepsHigh ?? null,
     rir: row.targetRir ?? null,
     restSec: row.restSec ?? null,
-    weight: lbs === undefined ? null : { lbs, scale: scaleOf(row, units) },
+    weight: coachedWeight(row, units),
   };
-}
-
-/** What the row's number counts, by the same reading `plannedUnitSetting` makes. */
-function scaleOf(
-  { targetWeightScale, externalId }: StoredPlannedExercise,
-  units: LiftUnits,
-): LoadScale | null {
-  if (units === 'no_unit') return 'free_weight';
-  if (targetWeightScale !== undefined) return targetWeightScale;
-  if (units === 'one_unit') return 'each_unit';
-  const isOneUnits = units === 'separate' || units === 'not_stated';
-  return isOneUnits && externalId === undefined ? 'each_unit' : null;
 }
 
 // --- what was trained ---

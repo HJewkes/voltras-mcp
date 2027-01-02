@@ -110,6 +110,7 @@ class FakePlanStore {
     this.plannedExercises.set(id, updated);
     return updated;
   };
+  listAdvisoryDecisions = async () => [];
   getPlannedExercisesForTemplate = async (templateId: string): Promise<StoredPlannedExercise[]> =>
     ordered([...this.plannedExercises.values()].filter((e) => e.workoutTemplateId === templateId));
   deletePlannedExercise = async (id: string): Promise<boolean> => this.plannedExercises.delete(id);

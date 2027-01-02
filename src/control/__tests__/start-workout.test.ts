@@ -193,6 +193,8 @@ const PLAN_READS = [
   'getTrainingBlocksForProgram',
   'getTrainingWeeksForBlock',
   'getWorkoutTemplatesForWeek',
+  // A day the lifter dropped from the week is not offered.
+  'listAdvisoryDecisions',
   'listOpenSessions',
   'listTrainingPrograms',
 ];

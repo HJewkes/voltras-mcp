@@ -21,8 +21,8 @@
     {
       "name": "a free-weight lift is read as on a unit",
       "file": "src/plan/lift-units.ts",
-      "find": "  if (isLoggedLift(source.exercises.getById(exerciseId))) return 'no_unit';\n",
-      "replace": "",
+      "find": "if (exercise !== undefined && isLoggedLift(exercise))",
+      "replace": "if (exercise !== undefined && !isLoggedLift(exercise))",
       "kills": ["readLiftUnits (VW-1176) reads a free-weight lift as on no unit"]
     },
     {
@@ -122,8 +122,8 @@
     {
       "name": "a free-weight load is set on a unit",
       "file": "src/plan/planned-load.ts",
-      "find": "  if (lift === 'no_unit') return noLoad('not_on_units');\n",
-      "replace": "  if (lift === 'no_unit') lift = 'separate';\n",
+      "find": "  if (isFreeWeight(lift)) return noLoad('not_on_units');\n",
+      "replace": "  if (isFreeWeight(lift)) lift = 'separate';\n",
       "kills": [
         "plannedUnitSetting (VW-1176) gives no load for a free-weight lift, with scale undefined"
       ]

@@ -60,8 +60,13 @@ function makeState({ card, rig, warm = false }: Rack): ServerState {
     exercises: {
       getById: (id: string) =>
         ({
-          [BAR_LIFT]: { id: BAR_LIFT, name: 'VTS Squat', muscleGroups: ['quads'] },
-          [CABLE_LIFT]: { id: CABLE_LIFT, name: 'Chest Press', muscleGroups: ['chest'] },
+          [BAR_LIFT]: { id: BAR_LIFT, name: 'VTS Squat', muscleGroups: ['quads'], equipment: [] },
+          [CABLE_LIFT]: {
+            id: CABLE_LIFT,
+            name: 'Chest Press',
+            muscleGroups: ['chest'],
+            equipment: [],
+          },
         })[id],
     },
     store: {

@@ -40,8 +40,14 @@ export interface PlanDifference {
   >;
 }
 
-/** Columns that say nothing a lifter would recognise, or that only repeat where the row is. */
-const UNSHOWN = new Set(['id', 'external_id', 'seq', 'declared_at', 'changed_by', 'created_at']);
+/**
+ * Columns that say nothing a lifter would recognise, or that only repeat where the row is. The reason
+ * for a load is one: two plans that differ in nothing else ask the same of the lifter.
+ */
+const UNSHOWN = new Set([
+  ...['id', 'external_id', 'seq', 'declared_at', 'changed_by', 'created_at'],
+  'load_reason_json',
+]);
 
 /**
  * Every difference between two versions of one program. A block's calendar counts as one thing: the
