@@ -27,6 +27,7 @@ import { useState, type ReactNode } from 'react';
 import { View, Text, type LayoutChangeEvent } from 'react-native';
 import { DualGhostSpark, useOnSurfaceColor } from '@titan-design/react-ui';
 import { DualVelocityStrip, LiveAuraFrame } from '@titan-design/react-ui/workout';
+import { BODY_FONT } from '../fonts';
 import { LiveControlsRow } from './LiveControlsRow';
 import { exertionMessage } from './live-copy';
 import { type LiveDashboardModel } from './model';
@@ -75,7 +76,15 @@ function AsymmetryCallout({
   const mutedColor = useOnSurfaceColor('tertiary');
   if (setup?.comparability === 'setup_confounded') {
     return (
-      <Text style={{ color: mutedColor, fontSize: 13, alignSelf: 'center', textAlign: 'center' }}>
+      <Text
+        style={{
+          color: mutedColor,
+          fontSize: 13,
+          fontFamily: BODY_FONT,
+          alignSelf: 'center',
+          textAlign: 'center',
+        }}
+      >
         {`L/R held back — ${setup.reason}`}
       </Text>
     );
@@ -83,13 +92,23 @@ function AsymmetryCallout({
   if (asymmetry === null) return null;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, alignSelf: 'center' }}>
-      <Text style={{ color: mutedColor, fontSize: 12, fontWeight: '700', letterSpacing: 2 }}>
+      <Text
+        style={{
+          color: mutedColor,
+          fontSize: 12,
+          fontFamily: BODY_FONT,
+          fontWeight: '700',
+          letterSpacing: 2,
+        }}
+      >
         L/R
       </Text>
-      <Text style={{ color: strongColor, fontSize: 20, fontWeight: '700' }}>
+      <Text style={{ color: strongColor, fontSize: 20, fontFamily: BODY_FONT, fontWeight: '700' }}>
         {asymmetry.pct.toFixed(0)}%
       </Text>
-      <Text style={{ color: mutedColor, fontSize: 14 }}>{asymmetry.strongerLabel} leading</Text>
+      <Text style={{ color: mutedColor, fontSize: 14, fontFamily: BODY_FONT }}>
+        {asymmetry.strongerLabel} leading
+      </Text>
     </View>
   );
 }
@@ -100,7 +119,7 @@ function AwaitingSides({ hero }: { hero: DivergingHeroModel }) {
   const missing = missingSides(hero);
   if (missing.length === 0) return null;
   return (
-    <Text style={{ color, fontSize: 13, alignSelf: 'center' }}>
+    <Text style={{ color, fontSize: 13, fontFamily: BODY_FONT, alignSelf: 'center' }}>
       {`awaiting ${missing.join(' + ')} Voltra`}
     </Text>
   );

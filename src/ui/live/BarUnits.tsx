@@ -3,7 +3,7 @@
 import { type ReactElement } from 'react';
 import { Text, View } from 'react-native';
 import { getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
-import { HEADING_FONT } from '../fonts';
+import { BODY_FONT, HEADING_FONT } from '../fonts';
 import { barChipText, type BarChip, type BarLoad } from '../../dashboard/spa/bar-lane';
 
 const t = getSemanticColors('dark');
@@ -28,7 +28,14 @@ export function BarUnitsChip({ chip }: { chip: BarChip }): ReactElement {
         borderRadius: 4,
       }}
     >
-      <Text style={{ color: amber ? tone : text, fontSize: 13, fontWeight: '600' }}>
+      <Text
+        style={{
+          color: amber ? tone : text,
+          fontSize: 13,
+          fontFamily: BODY_FONT,
+          fontWeight: '600',
+        }}
+      >
         {barChipText(chip)}
       </Text>
     </View>
@@ -39,7 +46,7 @@ export function BarUnitsChip({ chip }: { chip: BarChip }): ReactElement {
 export function BarLoadCaption({ caption }: { caption: string }): ReactElement {
   const color = useOnSurfaceColor('tertiary');
   return (
-    <Text testID="bar-load-caption" style={{ color, fontSize: 13 }}>
+    <Text testID="bar-load-caption" style={{ color, fontSize: 13, fontFamily: BODY_FONT }}>
       {caption}
     </Text>
   );
