@@ -20,9 +20,11 @@
 // ── One transaction, and what a failed handler leaves ──────────────────────
 //
 // The claim, the handler and the completion run inside one caller-owned
-// `store.transaction` (VW-659). Every store call the handler awaits joins it
-// as a savepoint, so the three commit together or not at all: a crash before
-// the commit leaves no row and no write, and a resubmit of that id runs.
+// `store.transaction` (VW-659), and each uses the store that transaction hands
+// out. So the three commit together or not at all: a crash before the commit
+// leaves no row and no write, and a resubmit of that id runs. A handler is
+// bound to its state's store, so it is captured again on the transaction's
+// (`handlerOn`); one that kept the outer store is refused.
 //
 // A handler that reports an error has its writes rolled back to a savepoint
 // taken before it ran, and the error row is still recorded. So an `error` row
@@ -45,13 +47,14 @@ import { mapSdkError } from '../errors.js';
 import { z } from 'zod';
 
 import { actionEntry, type ActionTier } from './allowlist.js';
-import type { CapturedTool, CapturedTools } from './capture-handlers.js';
+import type { CapturedTools, ToolHandler } from './capture-handlers.js';
 import { summariseCommand, type WriteToolName } from './command-summary.js';
 import { toolAccess } from '../tool-registry.js';
 import type {
   ClaimUiActionInput,
   ClaimUiActionOutcome,
   CompleteUiActionInput,
+  SessionStore,
   StoredUiAction,
   UiActionActor,
   UiActionSurface,
@@ -61,7 +64,7 @@ import type {
 export interface ActionStore {
   claimUiAction(input: ClaimUiActionInput): Promise<ClaimUiActionOutcome>;
   completeUiAction(input: CompleteUiActionInput): Promise<StoredUiAction>;
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T>;
 }
 
 /**
@@ -148,7 +151,7 @@ export async function executeAction(
       ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
       inputHash: hashInput(request.input),
       tier: entry.tier,
-      run: () => runHandler(tool.handler, request.input),
+      run: (tx) => runHandler(tool.handlerOn(tx), request.input),
     },
     deps,
   );
@@ -179,8 +182,11 @@ export interface AuditedWrite {
   sessionId?: string | undefined;
   inputHash: string;
   tier?: ActionTier | undefined;
-  /** Runs only after the id is claimed, so it can never run twice for one id. */
-  run: () => Promise<HandlerOutcome>;
+  /**
+   * Runs only after the id is claimed, so it can never run twice for one id. It must read and
+   * write through `tx`: any other store is refused while the transaction is open.
+   */
+  run: (tx: SessionStore) => Promise<HandlerOutcome>;
 }
 
 /**
@@ -193,14 +199,15 @@ export async function executeAudited(
   write: AuditedWrite,
   deps: ExecuteActionDeps,
 ): Promise<ActionOutcome> {
-  return deps.store.transaction(() => claimRunComplete(write, deps));
+  return deps.store.transaction((tx) => claimRunComplete(write, tx, deps.now));
 }
 
 async function claimRunComplete(
   write: AuditedWrite,
-  deps: ExecuteActionDeps,
+  tx: SessionStore,
+  now: ExecuteActionDeps['now'],
 ): Promise<ActionOutcome> {
-  const claim = await deps.store.claimUiAction({
+  const claim = await tx.claimUiAction({
     actionId: write.actionId,
     actionName: write.actionName,
     actor: write.actor,
@@ -212,18 +219,18 @@ async function claimRunComplete(
     ...(write.summaryJson === undefined ? {} : { summaryJson: write.summaryJson }),
     ...(write.sessionId === undefined ? {} : { sessionId: write.sessionId }),
     inputHash: write.inputHash,
-    createdAt: deps.now().toISOString(),
+    createdAt: now().toISOString(),
   });
   if (claim.kind === 'taken') {
     return replayOutcome(claim.existing, write.inputHash, write.tier);
   }
-  const outcome = await runKeepingOnlySuccess(write.run, deps.store);
-  await deps.store.completeUiAction({
+  const outcome = await runKeepingOnlySuccess(write.run, tx);
+  await tx.completeUiAction({
     actionId: write.actionId,
     resultStatus: outcome.ok ? 'ok' : 'error',
     ...(outcome.code === undefined ? {} : { resultCode: outcome.code }),
     result: outcome.result,
-    completedAt: deps.now().toISOString(),
+    completedAt: now().toISOString(),
   });
   return {
     status: outcome.ok ? (outcome.okStatus ?? 200) : (outcome.errorStatus ?? 400),
@@ -249,11 +256,11 @@ class DiscardedOutcome extends Error {
 /** Run the handler in a nested transaction that keeps its writes only when it reports ok. */
 async function runKeepingOnlySuccess(
   run: AuditedWrite['run'],
-  store: ActionStore,
+  tx: SessionStore,
 ): Promise<HandlerOutcome> {
   try {
-    return await store.transaction(async () => {
-      const outcome = await run();
+    return await tx.transaction(async (inner) => {
+      const outcome = await run(inner);
       if (!outcome.ok) throw new DiscardedOutcome(outcome);
       return outcome;
     });
@@ -319,11 +326,8 @@ export interface HandlerOutcome {
  * — but a throw is still recorded rather than escaping into the HTTP layer,
  * because an escaping throw would roll back the claim and leave no record.
  */
-export async function runHandler(
-  handler: CapturedTool['handler'],
-  input: unknown,
-): Promise<HandlerOutcome> {
-  let raw: Awaited<ReturnType<CapturedTool['handler']>>;
+export async function runHandler(handler: ToolHandler, input: unknown): Promise<HandlerOutcome> {
+  let raw: Awaited<ReturnType<ToolHandler>>;
   try {
     raw = await handler(input);
   } catch (err) {
