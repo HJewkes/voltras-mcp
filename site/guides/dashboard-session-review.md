@@ -15,6 +15,7 @@ sources:
   - src/dashboard/read-models/session-totals.ts
   - src/dashboard/read-models/session-summary-view.ts
   - src/tools/plan-tools.ts
+  - src/coaching/progression.ts
   - src/docs/capture-shots.ts
   - scripts/dashboard-plan-drive.mjs
 lastVerified: 2026-12-30
@@ -153,7 +154,7 @@ After a break, or for a lift you left out for weeks, that is a lighter load, and
 same one. After more than six months away neither gives a load, and the card reads "No
 recommendation": ask Claude for a starting load. The page assumes an intermediate tier, while the tool reads your own, so only the
 advice about adding a set can differ
-(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->).
+(`src/coaching/progression.ts`<!-- anchor: tier: 'intermediate' -->).
 
 If you have trained the exercise on a later day, an older session's page leaves "Next time" out:
 the later session sets it. Only the "Last:" line stays (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).

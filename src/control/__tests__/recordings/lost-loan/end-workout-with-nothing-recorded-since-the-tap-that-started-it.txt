@@ -1,0 +1,39 @@
+end workout, with nothing recorded since the tap that started it
+
+Loan kept
+    store putSession left, ended
+    store putSession right, ended
+    store removeUnusedAssignments
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store removeUnusedAssignments" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

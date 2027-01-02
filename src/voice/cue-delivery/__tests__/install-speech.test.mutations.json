@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "one unloaded unit is enough",
+      "file": "src/voice/cue-delivery/install.ts",
+      "find": "[...state.slots.values()].every(",
+      "replace": "[...state.slots.values()].some(",
+      "kills": ["is the short line while the other unit reads engaged"]
+    }
+  ]
+}

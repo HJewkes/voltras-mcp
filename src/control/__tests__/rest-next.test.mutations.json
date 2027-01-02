@@ -261,7 +261,7 @@
     },
     {
       "name": "the snapshot does not carry it",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/snapshot-builder.ts",
       "find": "      restNext,\n",
       "replace": "",
       "kills": ["the snapshot carries it beside the lift the button goes to"]
