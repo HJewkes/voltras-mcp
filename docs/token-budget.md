@@ -196,7 +196,7 @@ grows more than 5% over this table, or when a row is new.
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |
 | `settings_update` | 2 | 1064 | 537 | 268 |
-| `velocity_loss_exceeded` | 2 | 3037 | 1543 | 772 |
+| `velocity_loss_exceeded` | 2 | 3036 | 1543 | 771 |
 | `weight_implied_mismatch` | 2 | 1654 | 751 | 376 |
 
 ## sunday-sitting: tool responses
