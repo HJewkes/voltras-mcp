@@ -35,6 +35,16 @@ test('a lift row draws its load and its reason', async () => {
   expect(screen.queryByText(row.reason!.text)).toBeNull();
 });
 
+test('a lift row says only once that the weight is to find', async () => {
+  const { workout } = await view({ page: 'today' });
+  const load = { kind: 'find_it', start: null, topSetRir: 3 } as const;
+  const reason = { code: 'load_find_it', text: 'No history for this lift.', numbers: [] };
+  await draw(<LiftRow row={{ ...workout!.lifts[0], load, reason }} />);
+
+  expect(screen.getByLabelText(/weight to find$/)).toBeOnTheScreen();
+  expect(screen.queryByText("You'll find the weight.")).toBeNull();
+});
+
 test.each([
   [393, 320, false],
   [1194, 600, true],

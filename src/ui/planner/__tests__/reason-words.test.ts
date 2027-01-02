@@ -8,6 +8,8 @@ import {
   firstWeekBack,
   hasShortReason,
   liftedFor,
+  rowReason,
+  sharedReason,
   shortChange,
   shortReason,
 } from '../reason-words.js';
@@ -51,6 +53,33 @@ const BAR: PlanLoad = {
   ...{ kind: 'known', lbs: 190, scale: 'bar_total', reads: 'bar_total' },
   from: { rule: 'weekly_step', on: '2027-01-05', liftedLbs: 186 },
 };
+
+const FIND_IT: PlanLoad = { kind: 'find_it', start: null, topSetRir: 3 };
+const because = (code: string) => ({ code, text: 'The whole sentence.', numbers: [] });
+
+describe('the line under a lift', () => {
+  it.each(['load_find_it', 'return_finds_weight'])(
+    'is left out for %s when the load already says the weight is to find',
+    (code) => {
+      expect(rowReason({ reason: because(code), load: FIND_IT })).toBeNull();
+      expect(rowReason({ reason: because(code), load: { kind: 'not_set' } })).not.toBeNull();
+    },
+  );
+
+  it('stays when it says more than the load does', () => {
+    const reason = because('swap_joint');
+    expect(rowReason({ reason, load: FIND_IT })).toBe('The old lift bothered a joint.');
+  });
+
+  it('is shared only when every lift has the same one', () => {
+    const later = { reason: because('ramp_by_tier'), load: BAR };
+    const easy = { reason: because('easy_week_planned'), load: BAR };
+    expect(sharedReason([later, later])).toBe('Loads are set again each week.');
+    expect(sharedReason([later, easy])).toBeNull();
+    expect(sharedReason([later, { ...later, reason: null }])).toBeNull();
+    expect(sharedReason([])).toBeNull();
+  });
+});
 
 describe('the short line for a reason', () => {
   it('names what was lifted, and what it counts', () => {
