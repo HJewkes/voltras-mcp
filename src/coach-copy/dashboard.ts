@@ -533,6 +533,11 @@ export const CONNECT_LINES = {
     'No other unit was found. Turn it on, then try again.',
     CONNECT_WORDS,
   ),
+  notAccepted: engineeringDefault(
+    'live.connect.not-accepted',
+    'Accept on the {{side}} unit, then try again.',
+    CONNECT_WORDS,
+  ),
   nameEither: engineeringDefault(
     'live.connect.name-either',
     'Which unit is left, and which is right? Turn on only one, then tap its side.',

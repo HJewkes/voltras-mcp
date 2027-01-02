@@ -90,6 +90,7 @@ function sideWords(
   if (isBoth('not_found')) return [LINES.noneFound.text];
   if (isBoth('side_unknown')) return [LINES.nameEither.text];
   return open.map(({ side, result, message }) => {
+    if (result === 'not_accepted') return fillSlots(LINES.notAccepted.text, { side });
     // "Turn on only this unit" would be wrong beside one that is connected.
     const isBesideOther = result === 'side_unknown' && onlySide === null && here.length === 1;
     if (!isBesideOther) return message ?? '';
