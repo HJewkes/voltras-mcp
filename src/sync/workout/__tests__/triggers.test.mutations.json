@@ -1,0 +1,57 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the failure_anchors triggers are left out",
+      "file": "src/sync/workout/triggers.ts",
+      "find": "  ...(Object.keys(TABLES) as WorkoutTable[]).flatMap(",
+      "replace": "  ...(Object.keys(TABLES) as WorkoutTable[]).filter((t) => t !== 'failure_anchors').flatMap(",
+      "kills": [
+        "a late edit marks its workout marks a finished workout when an exact effort is added",
+        "a late edit marks its workout marks it when an exact effort is changed, becomes \"4 or more\", or is cleared"
+      ]
+    },
+    {
+      "name": "a moved set leaves no delete record",
+      "file": "src/sync/workout/triggers.ts",
+      "find": "BEGIN\n  ${RECORD_SET_GONE}\n  ${forget('set'",
+      "replace": "BEGIN\n  ${forget('set'",
+      "kills": [
+        "a set moved to another workout marks both workouts and is written as deleted from the old one only",
+        "a set moved to another workout is no longer deleted from the old one once it is moved back"
+      ]
+    },
+    {
+      "name": "a blanked link counts as an edit",
+      "file": "src/sync/workout/triggers.ts",
+      "find": "    when: { UPDATE: LINK_CHANGED },\n",
+      "replace": "",
+      "kills": [
+        "what does not mark a workout marks nothing when a deleted plan row blanks a link, and keeps the link"
+      ]
+    },
+    {
+      "name": "a deleted workout forgets the sets it had",
+      "file": "src/sync/workout/triggers.ts",
+      "find": "'set', id, ${NOW} FROM sets WHERE session_id = OLD.id",
+      "replace": "'set', id, ${NOW} FROM sets WHERE 0",
+      "kills": ["deletes that are written down writes down a whole workout with every set it had"]
+    },
+    {
+      "name": "practice workouts are marked",
+      "file": "src/store/migrations/v57-sync-state.ts",
+      "find": " AND source <> 'mock'",
+      "replace": "",
+      "kills": [
+        "v56 -> v57 migration (VW-1304) marks every finished workout once, except one done wholly on practice units"
+      ]
+    },
+    {
+      "name": "an import keeps the triggers on",
+      "file": "src/store/portable/import.ts",
+      "find": "      dropWorkoutTriggers(db);\n",
+      "replace": "",
+      "kills": ["an imported store holds the marks the export held, then counts on from them"]
+    }
+  ]
+}

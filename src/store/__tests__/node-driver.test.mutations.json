@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a throw inside inTransaction is not rolled back",
+      "file": "src/store/driver.ts",
+      "find": "      undoLevel(exec, level);\n",
+      "replace": "",
+      "kills": [
+        "node: the SqlDriver contract inTransaction undoes every write on a throw and rethrows the same error"
+      ]
+    },
+    {
+      "name": "get gives null for no row",
+      "file": "src/store/node-driver.ts",
+      "find": "    return this.statement.get(...args);\n",
+      "replace": "    return this.statement.get(...args) ?? null;\n",
+      "kills": [
+        "node: the SqlDriver contract reading and writing gives undefined, not null, when get finds no row"
+      ]
+    },
+    {
+      "name": "undefined is stored as null",
+      "file": "src/store/node-driver.ts",
+      "find": "this.statement.run(...args)",
+      "replace": "this.statement.run(...args.map((arg) => arg ?? null))",
+      "kills": [
+        "node: the SqlDriver contract values refuses undefined with a TypeError, in run, get and all, and writes nothing"
+      ]
+    }
+  ]
+}

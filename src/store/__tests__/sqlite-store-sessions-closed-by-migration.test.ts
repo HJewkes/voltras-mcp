@@ -12,10 +12,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
 import { verifyStore } from '../portable/verify.js';
+import { dropWorkoutTriggers } from '../../sync/workout/triggers.js';
 import { LEGACY_IDLE_CLOSE_NOTE, SCHEMA_VERSION } from '../sqlite-store.js';
 import { openSqliteTestStore } from './open-test-store.js';
 
-const CURRENT_VERSION = 56;
+const CURRENT_VERSION = 57;
 const PRIOR_VERSION = 44;
 const STARTED = '2026-10-01T09:00:00.000Z';
 const ENDED = '2026-10-01T10:00:00.000Z';
@@ -119,6 +120,7 @@ async function v44Store(file: string): Promise<void> {
   await seededStore(file);
   withRawDb(file, (db) => {
     db.exec('PRAGMA foreign_keys = OFF');
+    dropWorkoutTriggers(db); // v57 added them, and they name the table rebuilt here
     db.exec(v44SessionsSql(db));
     const columns = sessionColumns(file).filter((name) => name !== 'closed_by');
     db.exec(`INSERT INTO sessions_v44 SELECT ${columns.join(', ')} FROM sessions`);
