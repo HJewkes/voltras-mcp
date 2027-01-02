@@ -13,6 +13,7 @@ import type { Runtime } from '../../runtime/runtime';
 import { createMadeUpSync } from '../../screens/sync/made-up-sync';
 import { appSync } from '../../sync/app-sync';
 import { keptAnswers } from '../kept-answers';
+import { madeUpDay } from '../made-up-day';
 import { madeUpQuestion } from '../made-up-question';
 import { madeUpSyncState } from '../made-up-sync-state';
 import { openPlanChoices } from './plan-choices';
@@ -25,7 +26,7 @@ export interface Sources {
 }
 
 export const madeUpSources = (): Sources => ({
-  planner: createMadeUpSource('workout', keptAnswers),
+  planner: createMadeUpSource(madeUpDay(), keptAnswers),
   sync: createMadeUpSync(madeUpSyncState()),
   planChoices: createMadeUpPlanChoices(madeUpQuestion()),
 });

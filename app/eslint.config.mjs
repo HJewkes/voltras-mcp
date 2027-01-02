@@ -12,6 +12,7 @@ const NODE_GLOBALS = {
   process: 'readonly',
   require: 'readonly',
   URL: 'readonly',
+  URLSearchParams: 'readonly',
 };
 
 export default tseslint.config(
@@ -44,7 +45,14 @@ export default tseslint.config(
   },
   {
     // Part of it runs inside the browser.
-    files: ['scripts/photograph.mjs'],
-    languageOptions: { globals: { document: 'readonly', getComputedStyle: 'readonly' } },
+    files: ['scripts/photograph.mjs', 'scripts/one-row.mjs'],
+    languageOptions: {
+      globals: {
+        document: 'readonly',
+        getComputedStyle: 'readonly',
+        localStorage: 'readonly',
+        window: 'readonly',
+      },
+    },
   },
 );

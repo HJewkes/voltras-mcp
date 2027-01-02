@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Photographs the browser build's made-up year at iPhone and iPad size, into photos/, and fails if a
-// screen is blank, unstyled, in the wrong font or logs an error. Run `npm run bundle` first.
+// screen is blank, unstyled, in the wrong font or logs an error, or if a set of buttons takes more
+// than one row on a phone (one-row.mjs). Run `npm run bundle` first.
 //
 // PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome in place of Playwright's own browser.
 
@@ -8,6 +9,7 @@ import { createReadStream, existsSync, mkdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
+import { checkOneRow, PAGES, PHONE_WIDTHS } from './one-row.mjs';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
 const WEB_DIR = path.join(APP_DIR, 'dist');
@@ -148,6 +150,7 @@ for (const size of Object.entries(SIZES)) {
     errors.push(...found.flat());
   }
 }
+errors.push(...(await checkOneRow(browser, url)));
 await browser.close();
 server.close();
 
@@ -155,4 +158,7 @@ for (const error of errors) console.error(error);
 if (errors.length > 0) process.exit(1);
 console.log(
   `Photographed ${SCREENS.length} screens at ${Object.keys(SIZES).length} sizes into app/photos/.`,
+);
+console.log(
+  `Every set of buttons is one row on ${PAGES.length} pages at ${PHONE_WIDTHS.join(' and ')}.`,
 );

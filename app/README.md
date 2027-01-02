@@ -4,7 +4,8 @@ A practice build: the whole app on its own store, with two practice units to do 
 cannot connect to a real unit while `real-units.json` says `off`, and every build does.
 
 In development a made-up year of training can take the store's place: start the browser build with
-`?store=made-up`, or the phone's with `EXPO_PUBLIC_STORE=made-up`. It has no workout to do.
+`?store=made-up`, or the phone's with `EXPO_PUBLIC_STORE=made-up`. It has no workout to do. In a
+browser `&day=end` opens it on the day a block ends; `MADE_UP_DAYS` lists the other days.
 
 **It does not draw on a phone or in the simulator yet.** titan's icons are web drawings until its
 next release, and the frame has three of them. The browser build works.
