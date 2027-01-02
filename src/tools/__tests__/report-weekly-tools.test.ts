@@ -488,6 +488,22 @@ describe('report.weekly', () => {
     });
   });
 
+  it('does not read a skipped exercise as a check-in (VW-1301)', async () => {
+    await store.putSelfReport({
+      id: 'skip-1',
+      userId: 'local',
+      kind: 'exercise_skipped',
+      valueText: 'cable-row',
+      recordedAt: '2026-09-11T08:00:00.000Z',
+    });
+    const report = await buildWeeklyReport(makeState(store), {
+      from: '2026-09-01T00:00:00.000Z',
+      to: '2026-09-15T00:00:00.000Z',
+    });
+
+    expect(report.checkIn).toBeNull();
+  });
+
   it('omits the check-in section entirely when there are no rows and no notes', async () => {
     const report = await buildWeeklyReport(makeState(store), {
       from: '2026-09-01T00:00:00.000Z',

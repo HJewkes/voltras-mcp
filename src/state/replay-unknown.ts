@@ -52,6 +52,7 @@ const SESSION: Answerable<ActiveSession> = {
   autoCreatedBy: false,
   disconnectedAt: false,
   verboseIdleReps: false,
+  skippedExerciseIds: false,
 };
 
 const CLOSED_SET: Answerable<ActiveSet> = {

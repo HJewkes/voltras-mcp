@@ -47,6 +47,8 @@ export interface DashboardControl {
   todaysWorkout(): Promise<TodaysWorkout | null>;
   /** The next planned set, given the lift `nextExercise` names, or null when it is not certain. */
   restNext(offered: NextExercise | null): Promise<RestNext | null>;
+  /** What a "Skip it" tap would pass over, while `nextExercise` is null because of it (VW-1301). */
+  skippableExercise(): Promise<NextExercise | null>;
 }
 
 export function createDashboardControl(
@@ -58,6 +60,7 @@ export function createDashboardControl(
   readWorkout: DashboardControl['workoutOffer'] = () => Promise.resolve(null),
   todaysWorkout: DashboardControl['todaysWorkout'] = () => Promise.resolve(null),
   restNext: DashboardControl['restNext'] = () => Promise.resolve(null),
+  skippable: DashboardControl['skippableExercise'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   const isWorkoutOn = controlIncludes(config.dashboardControl, 'workout');
@@ -73,6 +76,7 @@ export function createDashboardControl(
     todaysWorkout,
     offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
     restNext,
+    skippableExercise: skippable,
   });
 }
 

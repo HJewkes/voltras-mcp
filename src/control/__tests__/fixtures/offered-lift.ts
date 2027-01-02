@@ -29,11 +29,12 @@ export const confirmCard = (
   { state }: Bench,
   card: SetupCard,
   confirmedAt = '2026-01-01T00:00:00.000Z',
+  exerciseId = PRESS,
 ) =>
   state.store.putExerciseSetup({
     id: 'synthetic-setup',
     userId: LOCAL_USER_ID,
-    exerciseId: PRESS,
+    exerciseId,
     label: 'setup 1',
     detectedAt: '2026-01-01T00:00:00.000Z',
     confirmedAt,

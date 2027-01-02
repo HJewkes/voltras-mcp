@@ -35,8 +35,8 @@
     {
       "name": "a unit that may be loaded is not mentioned",
       "file": "src/control/end-workout.ts",
-      "find": "if (mayAnyUnitBeLoaded(deps.state)) {",
-      "replace": "if (mayAnyUnitBeLoaded(deps.state) && slots.length === 0) {",
+      "find": "if (mayUnitInUseBeLoaded(deps.state)) {",
+      "replace": "if (mayUnitInUseBeLoaded(deps.state) && slots.length === 0) {",
       "kills": ["end workout says so when a unit may still be loaded afterwards"]
     },
     {

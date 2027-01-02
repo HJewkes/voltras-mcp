@@ -2,6 +2,7 @@
 // up: 90 lb on a shared bar, 45 on each unit.
 
 import { fence, LeaseLostError, waitFenced } from '../../../state/lease-fence.js';
+import { setAsideUnit } from '../../../state/set-aside.js';
 import { makeVoiceWeight } from '../../../tools/voice-weight-context.js';
 import { installDashboardControl } from '../../install.js';
 import { readOfferedLoad } from '../../read-offer.js';
@@ -10,7 +11,7 @@ import { controlCommand, type CommandResult } from '../../run-command.js';
 import type { WorkoutDeps } from '../../workout-sessions.js';
 import { takeLoads, type LoadUnit } from './load-units.js';
 import { reportLater, type LoanWorld } from './loan-world.js';
-import { BAR, confirmCard, openPress, planPress } from './offered-lift.js';
+import { BAR, confirmCard, openPress, planPress, PRESS } from './offered-lift.js';
 import { failStore, planLift, type Bench } from './workout-bench.js';
 
 const SIDES = ['left', 'right'] as const;
@@ -36,6 +37,14 @@ export const tapPath = (bench: Bench, path: string, input: object = {}): Promise
 
 async function openBoth(bench: Bench): Promise<void> {
   for (const side of SIDES) await openPress(bench, side);
+}
+
+/** The lifter went on without the left unit, and a lift needs both on one bar. */
+async function needBothFor(bench: Bench, exerciseId: string): Promise<void> {
+  await confirmCard(bench, BAR, undefined, exerciseId);
+  bench.live('left').applySettings({ deviceId: 'unit-left' });
+  Object.assign(bench.state.slots.get('left')!.client, { isConnected: false });
+  setAsideUnit(bench.state, 'unit-left');
 }
 
 async function openIdle(bench: Bench): Promise<void> {
@@ -119,6 +128,26 @@ export const SCENARIOS: readonly Scenario[] = [
     prepare: async (bench) => {
       await planLift(bench.state, 'day-a', FLY, 2);
       await openBoth(bench);
+      return { exerciseId: FLY };
+    },
+  },
+  {
+    name: 'start workout, past a lift to skip',
+    path: START,
+    prepare: async (bench) => {
+      await planLift(bench.state, 'day-a', FLY, 2);
+      bench.connect(...SIDES);
+      await needBothFor(bench, PRESS);
+      return { workoutId: 'day-a', skipExerciseIds: [PRESS] };
+    },
+  },
+  {
+    name: 'skip exercise',
+    path: '/api/control/skip-exercise',
+    prepare: async (bench) => {
+      await planLift(bench.state, 'day-a', FLY, 2);
+      await openBoth(bench);
+      await needBothFor(bench, FLY);
       return { exerciseId: FLY };
     },
   },

@@ -647,9 +647,15 @@ export const RIR_REPORT_KIND = 'rir';
 export const RIR_AT_LEAST = 'at_least';
 
 /**
+ * `self_reports.kind` for a planned exercise the lifter chose to skip (VW-1301). `value_text` is the
+ * exercise id. It was not done, so nothing counts it as work.
+ */
+export const SKIPPED_EXERCISE_KIND = 'exercise_skipped';
+
+/**
  * One row of `self_reports` (VMCP-06.12 / B41) — a subjective answer the
  * hardware cannot measure. `kind` names the reporting instrument
- * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}); `questionCode` distinguishes rows
+ * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}, {@link SKIPPED_EXERCISE_KIND}); `questionCode` distinguishes rows
  * within one kind. `muscleGroup` and `setId` are absent on every `'checkin'`
  * row, which is session-scoped, not set-scoped.
  */

@@ -14,8 +14,9 @@ import type { StoredPlannedExercise, StoredProgramAssignment } from '../store/ty
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
 import { findNextWorkout } from '../tools/plan-tools.js';
 import { refuseUnclearedReturn, startingKind } from '../tools/return-hold.js';
-import { refuseBarOnOneUnit } from './bar-on-one-unit.js';
+import { barRefusal, needsMissingUnit } from './bar-on-one-unit.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
+import { noteSkipped } from './skip-exercise.js';
 import {
   checkThen,
   endSessions,
@@ -30,9 +31,11 @@ export function startWorkoutCommand(): ControlCommand {
     name: 'control.start_workout',
     path: '/api/control/start-workout',
     level: 'workout',
-    input: { workoutId: z.string().min(1) },
-    run: ({ workoutId }, units) =>
-      checkThen(planStart(units.state, workoutId), (plan) => startWorkout(units, plan)),
+    input: { workoutId: z.string().min(1), skipExerciseIds: z.array(z.string().min(1)).optional() },
+    run: ({ workoutId, skipExerciseIds }, units) =>
+      checkThen(planStart(units.state, workoutId, skipExerciseIds), (plan) =>
+        startWorkout(units, plan),
+      ),
   });
 }
 
@@ -67,14 +70,39 @@ interface StartPlan {
   workoutId: string;
   exerciseId: string;
   slots: SlotState[];
+  /** The lifts before `exerciseId` that the lifter skipped. */
+  skipped: string[];
 }
 
-async function planStart(state: ServerState, workoutId: string): Promise<StartPlan> {
+async function planStart(
+  state: ServerState,
+  workoutId: string,
+  toSkip: readonly string[] = [],
+): Promise<StartPlan> {
   const slots = freeUnits(state);
   await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);
-  const { lift } = await offeredWorkout(state, workoutId);
-  await refuseBarOnOneUnit(state, lift);
-  return { workoutId, exerciseId: lift, slots };
+  const { rows } = await offeredWorkout(state, workoutId);
+  return { workoutId, slots, ...(await firstLift(state, rows, toSkip)) };
+}
+
+/**
+ * The first lift the connected units can do. One that needs a unit the lifter went on without is
+ * passed over only when the tap named it, and any other id in `toSkip` changes nothing (VW-1301).
+ */
+async function firstLift(
+  state: ServerState,
+  rows: readonly StoredPlannedExercise[],
+  toSkip: readonly string[],
+): Promise<Pick<StartPlan, 'exerciseId' | 'skipped'>> {
+  const skipped: string[] = [];
+  for (const id of new Set(deviceRowsOnly(state, rows).map(({ exerciseId }) => exerciseId))) {
+    const lift = state.exercises.getById(id);
+    if (lift === undefined) throw noCableLift();
+    if (!(await needsMissingUnit(state, id))) return { exerciseId: id, skipped };
+    if (!toSkip.includes(id)) throw barRefusal({ id, name: lift.name });
+    skipped.push(id);
+  }
+  throw new Refusal('nothing_left', 'Every cable exercise in this workout needs both units.');
 }
 
 /** The connected units. Throws when there is none, or when a workout is already open. */
@@ -104,7 +132,7 @@ async function offeredWorkout(
   }
   const lift = deviceRowsOnly(state, offered.plannedExercises)[0]?.exerciseId;
   if (lift === undefined || state.exercises.getById(lift) === undefined) {
-    throw new Refusal('no_cable_lift', 'This workout has no lift the units can record.');
+    throw noCableLift();
   }
   const { block, template } = offered;
   const title = { templateName: template.name, blockName: block.name, focus: block.focus };
@@ -112,8 +140,11 @@ async function offeredWorkout(
   return { id: template.id, name, rows: offered.plannedExercises, lift };
 }
 
+const noCableLift = (): Refusal =>
+  new Refusal('no_cable_lift', 'This workout has no lift the units can record.');
+
 async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<CommandResult> {
-  const { workoutId, exerciseId, slots } = plan;
+  const { workoutId, exerciseId, slots, skipped } = plan;
   // An idle session nobody ended may still be here. `session.start` replaces it.
   const earlier = new Set(slots.map(({ live }) => live.session?.sessionId));
   for (const { slotId } of slots) {
@@ -129,7 +160,12 @@ async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<Command
   }
   if (unlinked.length === slots.length) return undoStart(deps, plan, earlier);
   const result = report(workoutId, slots);
-  if (unlinked.length === 0) return { outcome: 'ok', result };
+  const isNoted = skipped.length === 0 || (await noteSkipped(deps.state, slots, skipped));
+  if (unlinked.length === 0 && isNoted) return { outcome: 'ok', result };
+  if (unlinked.length === 0) {
+    const message = 'The workout started, but the skipped exercise could not be marked.';
+    return { outcome: 'failed', error: 'skip_not_saved', message, result };
+  }
   const message = `The workout started, but ${unlinked.join(' and ')} is not linked to the plan. End workout links it.`;
   return { outcome: 'failed', error: 'link_failed', message, result };
 }

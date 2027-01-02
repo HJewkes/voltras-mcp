@@ -3,7 +3,8 @@
 
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
-import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import { mayUnitInUseBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import { leftOutUnits } from '../state/set-aside.js';
 import { forgetStartLink, type StartLink } from '../state/start-links.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { findUnusedStartLinks } from './unused-start.js';
@@ -86,9 +87,13 @@ async function endWorkout(deps: WorkoutDeps, plan: EndPlan): Promise<CommandResu
   }
   const takenBack = await takeBack(deps.state, unused);
   const isUndone = takenBack === 'removed' && isUnused(unused, workoutId);
-  const result = report(isUndone ? null : workoutId, slots);
+  const leftOut = leftOutUnits(deps.state);
+  const result = {
+    ...report(isUndone ? null : workoutId, slots),
+    ...(leftOut.length > 0 && { mayStillBeLoaded: leftOut }),
+  };
   // Only when a rep opened a set after the last check, and its release is not confirmed.
-  if (mayAnyUnitBeLoaded(deps.state)) {
+  if (mayUnitInUseBeLoaded(deps.state)) {
     const message = "The workout ended, but a unit may still be loaded. Use the unit's controls.";
     return { outcome: 'failed', error: 'may_be_loaded', message, result };
   }
