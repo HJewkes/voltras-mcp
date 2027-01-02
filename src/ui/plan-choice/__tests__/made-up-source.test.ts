@@ -18,8 +18,10 @@ describe('the made-up plan questions', () => {
     source.result = result;
     const { id, versions } = before[0] as VersionsQuestion;
     const answer = {
-      ...{ kind: 'version', id, keepOthers: false },
+      kind: 'version',
+      id,
       versionId: versions[0]!.versionId,
+      keepOthers: false,
     } as const;
 
     expect(await source.answer(answer)).toBe(result);
