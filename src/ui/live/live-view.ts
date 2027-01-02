@@ -392,6 +392,10 @@ function mapSession(
   };
 }
 
+/** A unit at rest streams too. Until a set or a rep, that is no readout and no sign of a workout. */
+const hasReadout = (live: StoreLiveModel | null): live is StoreLiveModel =>
+  live !== null && (live.repInProgress !== null || live.lastRep !== null);
+
 /**
  * Project the store slices onto the live page's {@link DashboardModel}.
  *
@@ -429,7 +433,7 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
     accumulator.restStartMs == null ? null : Math.max(0, nowMs - accumulator.restStartMs);
 
   return {
-    live: live
+    live: hasReadout(live)
       ? mapLive(
           live,
           bar === null ? currentSet.velocityLossPct : bar.velocityLossPct,

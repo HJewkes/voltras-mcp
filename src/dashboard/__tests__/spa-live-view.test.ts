@@ -24,6 +24,7 @@ import {
   deriveRecapPrescription,
   deriveRailMetrics,
   peakVelocity,
+  stageIsEnded,
   velocityLossPct,
   velocityRatios,
   type CompletedSet,
@@ -140,6 +141,15 @@ describe('mapStoreToDashboardModel', () => {
     it('has no live model at all when nothing is streaming', () => {
       const model = mapStoreToDashboardModel(sources({ live: null }));
       expect(model?.live).toBeNull();
+    });
+
+    it('takes a unit at rest, before any set, for neither a readout nor an ended workout', () => {
+      const live = { ...liveWithRep(0.58), repInProgress: null, lastRep: null };
+      const model = mapStoreToDashboardModel(
+        sources({ live, snapshot: { ...snapshot(), session: null } }),
+      )!;
+      expect(model.live).toBeNull();
+      expect(stageIsEnded(model)).toBe(false);
     });
   });
 

@@ -8,12 +8,14 @@ import {
   type SqlStatement,
   type SqlValue,
 } from '../../src/store/driver';
+import { reuseResultMemory } from './reuse-result-memory';
 
 /** Enough for the store's usual statements. Past it, the one used longest ago is released. */
 const KEPT_STATEMENTS = 200;
 
 /** Waits, because in a browser the first call fails until expo-sqlite's worker has loaded. */
 export async function openAppDriver(name: string): Promise<SqlDriver> {
+  reuseResultMemory();
   return expoDriver(await openDatabaseAsync(name, { useNewConnection: true }));
 }
 
