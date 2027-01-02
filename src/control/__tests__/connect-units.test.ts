@@ -14,6 +14,7 @@ import { log } from '../../logger.js';
 import { bootstrapState } from '../../state/server-state.js';
 import { claimBeforeRadioUse, UnitOwner } from '../../state/unit-owner.js';
 import { UNIT_LIMIT_MS } from '../connect-units.js';
+import { buildSnapshotWithRev } from '../../dashboard/snapshot-builder.js';
 import { installDashboardControl } from '../install.js';
 import { coded, gate, setUpConnectBench, type ConnectBench } from './fixtures/connect-bench.js';
 
@@ -369,4 +370,25 @@ it('never scans or connects by itself: not at the start, not when a link drops',
   expect(await startTap()).toMatchObject({ outcome: 'refused' });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(bench.calls).toEqual([]);
+});
+
+describe('what the snapshot can say meanwhile', () => {
+  it('is that it looks, then which unit it waits on, and nothing once it has ended', async () => {
+    const seen: unknown[] = [];
+    const note = async () => void seen.push((await buildSnapshotWithRev(bench.state)).connecting);
+    await note();
+    bothOn();
+    bench.manager.scan.mockImplementationOnce(async () => {
+      await note();
+      return [
+        { id: 'alpha', name: 'alpha', rssi: -50 },
+        { id: 'beta', name: 'beta', rssi: -50 },
+      ];
+    });
+    bench.answers.set('alpha', async () => (await note(), REFUSE()));
+    bench.answers.set('beta', note);
+    await connect();
+    await note();
+    expect(seen).toEqual([null, { side: null }, { side: 'left' }, { side: 'right' }, null]);
+  });
 });

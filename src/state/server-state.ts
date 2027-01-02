@@ -77,6 +77,7 @@ import type { ResourceNotifier } from './event-hub.js';
 import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
+import type { ConnectProgress } from './connect-progress.js';
 import type { PushTimer } from '../tools/timer-tools.js';
 import { makeVoiceHolder, type VoiceListenerHolder } from './voice-holder.js';
 import { makeCueSettings, type CueSettings } from '../voice/cue-settings.js';
@@ -311,6 +312,8 @@ export interface ServerState {
   unreadLoadMarks?: Set<string>;
   /** The load each unit was last seen with. See `load-record.ts` (VW-1281). */
   loadMemory?: LoadMemory;
+  /** Set while a tapped Connect runs (VW-1303). */
+  connecting?: ConnectProgress;
   /** The units that are away and may hold a load, for the dashboard. Set once at boot. */
   rememberedLoads?: () => RememberedLoad[];
   /** Set once `voltras-mcp serve` has begun to stop, so every screen can say so (VW-1281). */
