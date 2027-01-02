@@ -13,6 +13,7 @@
     "bluetooth",
     "host",
     "runtime",
+    "types",
     "src",
     "store",
     "test"

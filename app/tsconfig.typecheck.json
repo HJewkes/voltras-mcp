@@ -12,6 +12,16 @@
       "@voltras/node-sdk/testing": [
         "./node_modules/@voltras/node-sdk/dist/types/testing/index.d.ts"
       ],
+      "@voltras/workout-analytics": [
+        "./node_modules/@voltras/workout-analytics/dist/types/index.d.ts"
+      ],
+      "@voltras/workout-analytics/*": [
+        "./node_modules/@voltras/workout-analytics/dist/types/*/index.d.ts"
+      ],
+      "zod": ["./node_modules/zod/index.d.cts"],
+      // Packages the app does not have, because it never runs the code that needs them.
+      "@modelcontextprotocol/sdk/*": ["./types/mcp-sdk.d.ts"],
+      "onnxruntime-node": ["./types/onnxruntime-node.d.ts"],
       "zustand": ["./node_modules/zustand/index.d.ts"],
       "@titan-design/react-ui": ["./node_modules/@titan-design/react-ui/dist/index.d.ts"],
       "@titan-design/react-ui/*": [
