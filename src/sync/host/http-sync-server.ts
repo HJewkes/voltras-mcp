@@ -123,6 +123,12 @@ export async function redeemCode(
   return { deviceId: json.deviceId, deviceKey: json.deviceKey };
 }
 
+/** Why `redeemCode` threw. */
+export function pairFailure(error: unknown): 'code_refused' | 'server_refused' | 'no_answer' {
+  if (!(error instanceof SyncRefusedError)) return 'no_answer';
+  return error.code === 'pairing_refused' ? 'code_refused' : 'server_refused';
+}
+
 type Target = Omit<HttpSyncServerOptions, 'credential'> & { credential?: DeviceCredential };
 
 async function request(

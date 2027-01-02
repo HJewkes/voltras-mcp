@@ -7,13 +7,12 @@ import { parseArgs } from 'node:util';
 import { loadConfig, type Config } from './config.js';
 import { driverOn } from './store/node-driver.js';
 import { openReadOnly } from './store/portable/snapshot.js';
-import { readServerAddress, redeemCode } from './sync/host/http-sync-server.js';
+import { pairFailure, readServerAddress, redeemCode } from './sync/host/http-sync-server.js';
 import { lastRunPath, readLastRun, type LastRun } from './sync/host/last-run.js';
 import { draftKeyFile, readKeyFile, type KeyFileDraft } from './sync/host/node/sync-key.js';
 import { RUN_PROBLEMS } from './sync/host/sync-runner.js';
 import { OFF_REASONS, readSyncSetup } from './sync/host/node/sync-setup.js';
 import { countWaiting } from './sync/store/waiting.js';
-import { SyncRefusedError } from './sync/version-server.js';
 
 const USAGE = `Usage:
   voltras-mcp sync status                      show whether this computer syncs
@@ -121,19 +120,17 @@ async function fetchKey(path: string, origin: string, code: string): Promise<str
 }
 
 function whyNotPaired(error: unknown, origin: string): string {
-  if (!(error instanceof SyncRefusedError)) {
-    return (
+  const texts = {
+    no_answer:
       `No sync server answered at ${origin}. Check the address and that the server is running, ` +
-      'then try again. If the code no longer works, make a new one.'
-    );
-  }
-  if (error.code !== 'pairing_refused') {
-    return 'The sync server answered but would not pair this computer. Its own log says why.';
-  }
-  return (
-    'That code did not work. It may be mistyped, used already or more than 5 minutes old. ' +
-    'Make a new one on the server.'
-  );
+      'then try again. If the code no longer works, make a new one.',
+    server_refused:
+      'The sync server answered but would not pair this computer. Its own log says why.',
+    code_refused:
+      'That code did not work. It may be mistyped, used already or more than 5 minutes old. ' +
+      'Make a new one on the server.',
+  };
+  return texts[pairFailure(error)];
 }
 
 const notAKey = (path: string): string =>
