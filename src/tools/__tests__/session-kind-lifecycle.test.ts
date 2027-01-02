@@ -79,6 +79,7 @@ function setup(adapter: 'node' | 'mock' = 'node'): Harness {
   } as unknown as ExerciseService;
   const state = {
     config: { adapter },
+    lease: { isLoanOver: () => false },
     manager: {} as never,
     slots,
     store,
