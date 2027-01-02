@@ -25,6 +25,7 @@ export type ServerLogEvent =
       readonly versions: number;
       readonly bytes: number;
     }
+  | { readonly event: 'first_copy_expired'; readonly count: number }
   | { readonly event: 'old_copies_removed'; readonly count: number }
   | { readonly event: 'copy_failed'; readonly copy: CopyKind; readonly error: string }
   | { readonly event: 'device_paired'; readonly deviceId: string }

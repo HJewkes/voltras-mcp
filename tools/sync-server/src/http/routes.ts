@@ -1,3 +1,5 @@
+import { type IncomingMessage } from 'node:http';
+
 import {
   type PairRequest,
   type PushRequest,
@@ -6,6 +8,8 @@ import {
 } from '../../../../src/sync/protocol.js';
 import { SyncRefusedError, type VersionServer } from '../../../../src/sync/version-server.js';
 import { type DeviceCredential } from '../../../../src/sync/device-auth.js';
+import { type FirstCopyStore } from '../first-copy/first-copy-store.js';
+import { FIRST_COPY_ROUTES } from './first-copy-routes.js';
 
 /**
  * The largest push. A long two-unit workout is expected to stay well under it. A document over it
@@ -18,15 +22,17 @@ export interface RouteServices {
   readonly versions: VersionServer;
   readonly pair: (code: unknown) => DeviceCredential | null;
   readonly status: () => StatusReply;
+  readonly epoch: () => string;
+  readonly firstCopy: FirstCopyStore;
 }
 
 export interface Route {
   /** For the log: a fixed word, so that no id or query from a path reaches it unread. */
   readonly name: string;
-  readonly method: 'GET' | 'POST';
+  readonly method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** True for pairing alone. */
   readonly open: boolean;
-  /** The most bytes of JSON it reads; 0 when it takes no body. */
+  /** The most bytes of JSON it reads; 0 when it takes none, or reads the request itself. */
   readonly maxBytes: number;
   readonly answer: (input: RouteInput, services: RouteServices) => unknown;
 }
@@ -36,6 +42,9 @@ export interface RouteInput {
   readonly deviceId: string;
   readonly url: URL;
   readonly body: unknown;
+  readonly request: IncomingMessage;
+  /** Ask again after a long wait: the owner may have revoked the device. Throws if so. */
+  readonly mustBePaired: () => void;
 }
 
 const VERSION_PREFIX = SYNC_PATHS.version('');
@@ -60,6 +69,7 @@ const ROUTES: ReadonlyMap<string, Route> = new Map([
   ],
   [`GET ${SYNC_PATHS.documents}`, get('documents', (_, { versions }) => versions.documents())],
   [`GET ${SYNC_PATHS.status}`, get('status', (_, { status }) => status())],
+  ...FIRST_COPY_ROUTES,
 ]);
 
 const VERSION_ROUTE = get('version', ({ url }, { versions }) =>

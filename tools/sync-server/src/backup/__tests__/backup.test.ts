@@ -94,7 +94,7 @@ describe('the nightly copy', () => {
   it('holds every version, is private, and keeps its versions unchangeable', async () => {
     const versions = await pushNew(1, 2, 3);
 
-    expect(copyNow()).toMatchObject({ versions: 3, removed: 0 });
+    expect(await copyNow()).toMatchObject({ versions: 3, removed: 0 });
 
     expect(readdirSync(folder)).toEqual(['2026-03-02.sqlite']);
     const path = join(folder, '2026-03-02.sqlite');
@@ -108,19 +108,20 @@ describe('the nightly copy', () => {
   });
 
   it('is made once a day, and made late when a night was missed', async () => {
-    expect(copyNow()).not.toBeNull();
-    expect(copyNow(new Date(NOW.getTime() + 3_600_000))).toBeNull();
-    expect(copyNow(daysLater(3))).not.toBeNull();
+    expect(await copyNow()).not.toBeNull();
+    expect(await copyNow(new Date(NOW.getTime() + 3_600_000))).toBeNull();
+    expect(await copyNow(daysLater(3))).not.toBeNull();
     expect(listCopies(folder)).toEqual(['2026-03-02.sqlite', '2026-03-05.sqlite']);
   });
 
-  it('is still made when a wrong clock once made one for a later year', () => {
-    copyNow(new Date('2090-01-01T12:00:00.000Z'));
-    expect(copyNow()).not.toBeNull();
+  it('is still made when a wrong clock once made one for a later year', async () => {
+    await copyNow(new Date('2090-01-01T12:00:00.000Z'));
+    expect(await copyNow()).not.toBeNull();
   });
 
-  it('keeps 30, and the first of every month for good', () => {
-    for (let day = 0; day < 100; day += 1) copyNow(daysLater(day));
+  it('keeps 30, and the first of every month for good', async () => {
+    for (let day = 0; day < 99; day += 1) makeDated(day);
+    expect(await copyNow(daysLater(99))).toMatchObject({ removed: 67 });
 
     const kept = listCopies(folder);
     expect(kept.slice(0, 3)).toEqual([
@@ -139,15 +140,15 @@ describe('the nightly copy', () => {
     await pushNew(1);
     for (let day = 0; day < 35; day += 1) makeDated(day);
     const before = listCopies(folder);
-    const check = (): typeof outcome => {
+    const check = async (): Promise<typeof outcome> => {
       if (how === 'fails its check') throw new Error('damaged');
       return outcome;
     };
 
-    expect(() => makeNightlyCopy({ db, folder, now: daysLater(35), check })).toThrow();
+    await expect(makeNightlyCopy({ db, folder, now: daysLater(35), check })).rejects.toThrow();
     expect(readdirSync(folder).sort()).toEqual(before);
 
-    copyNow(daysLater(35));
+    await copyNow(daysLater(35));
     expect(listCopies(folder).length).toBeLessThan(before.length);
   });
 
@@ -158,7 +159,7 @@ describe('the nightly copy', () => {
     writeFileSync(join(folder, `${name}.sqlite`), '');
   }
 
-  it('touches no file that is not a copy, and clears what an old crash left', () => {
+  it('touches no file that is not a copy, and clears what an old crash left', async () => {
     mkdirSync(folder);
     const id = '00000000-0000-4000-8000-000000000000';
     const stale = `.2026-03-01.sqlite.${id}.tmp`;
@@ -167,7 +168,7 @@ describe('the nightly copy', () => {
       writeFileSync(join(folder, name), '');
       utimesSync(join(folder, name), NOW, name === fresh ? NOW : daysLater(-2));
     }
-    copyNow();
+    await copyNow();
     expect(readdirSync(folder).sort()).toEqual(
       [fresh, '2026-03-02.sqlite', 'mine.sqlite', 'notes.txt'].sort(),
     );
@@ -175,28 +176,28 @@ describe('the nightly copy', () => {
 
   it('fails its check when it is damaged, cut short or another database', async () => {
     await pushNew(...Array.from({ length: 40 }, (_, n) => n));
-    copyNow();
+    await copyNow();
     const path = join(folder, '2026-03-02.sqlite');
-    expect(checkCopy(path).versions).toBe(40);
+    expect((await checkCopy(path)).versions).toBe(40);
     const whole = readFileSync(path);
 
     writeFileSync(path, whole.subarray(0, whole.length / 2));
-    expect(() => checkCopy(path)).toThrow();
+    await expect(checkCopy(path)).rejects.toThrow();
     const pages = whole.length / PAGE_BYTES;
     expect(pages).toBeGreaterThan(8);
     for (let page = 1; page < pages; page += 1) {
       const bytes = Buffer.from(whole);
       bytes.fill(7, page * PAGE_BYTES, (page + 1) * PAGE_BYTES);
       writeFileSync(path, bytes);
-      expect(() => checkCopy(path), `page ${page}`).toThrow();
+      await expect(checkCopy(path), `page ${page}`).rejects.toThrow();
     }
     writeFileSync(path, '');
-    expect(() => checkCopy(path)).toThrow('not a sync database');
+    await expect(checkCopy(path)).rejects.toThrow('not a sync database');
   });
 
-  it('has an age, which is unknown without a copy or with one from the future', () => {
+  it('has an age, which is unknown without a copy or with one from the future', async () => {
     expect(nightlyCopyAgeSec(folder, NOW)).toBeNull();
-    copyNow();
+    await copyNow();
     utimesSync(join(folder, '2026-03-02.sqlite'), NOW, NOW);
     expect(nightlyCopyAgeSec(folder, daysLater(2))).toBe(2 * 86_400);
     expect(nightlyCopyAgeSec(folder, daysLater(-1))).toBeNull();
@@ -210,7 +211,7 @@ describe('the network copy', () => {
 
   beforeEach(async () => {
     await pushNew(1, 2);
-    copyNow();
+    await copyNow();
   });
 
   it('is the newest nightly copy, and unreadable without the key', async () => {
@@ -367,10 +368,19 @@ describe('the copies that are due', () => {
     expect(made()).toEqual(['copy_made nas']);
   });
 
-  it('are made at the start, and a stop waits for them', async () => {
+  it('are made at the start', async () => {
     const stop = keepCopies({ ...options(), copies: { folder, nas: null } });
+    await expect.poll(made).toEqual(['copy_made nightly']);
     await stop();
-    expect(made()).toEqual(['copy_made nightly']);
+  });
+
+  it('are given up when the server stops, without a fault or a file', async () => {
+    await pushNew(...Array.from({ length: 200 }, (_, n) => n));
+    const stop = keepCopies(options());
+    await stop();
+    expect(logged).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
+    expect(sent()).toEqual([]);
   });
 });
 
@@ -385,7 +395,7 @@ describe('restoring', () => {
   it('gives a new epoch, and takes back every version the devices still hold', async () => {
     const early = await pushNew(1, 2);
     noteNasCopy(db, NOW);
-    copyNow();
+    await copyNow();
     const bytes = readFileSync(nightly());
     const edit = await madeUpVersion({ docId: 'doc-1', body: { n: 9 }, parents: [early[0]!] });
     await serverOn(db).push('mac', { version: edit });
@@ -417,7 +427,7 @@ describe('restoring', () => {
   it('works from the network copy alone, with its key', async () => {
     const versions = await pushNew(1, 2);
     await makeKeyFile(nas.keyPath, []);
-    copyNow();
+    await copyNow();
     await sendToNas({ nas, copiesFolder: folder });
     db.close();
     rmSync(file);
@@ -440,7 +450,7 @@ describe('restoring', () => {
 
   it('never writes over a file, the one in use included', async () => {
     await pushNew(1);
-    copyNow();
+    await copyNow();
     await pushNew(2);
     const readKey = () => readKeyFile(nas.keyPath, []);
     const onto = restoreCopy({ copy: nightly(), target: file, current: file, readKey });
@@ -450,7 +460,7 @@ describe('restoring', () => {
 
   it('leaves nothing behind when the copy is damaged or is something else', async () => {
     await pushNew(1);
-    copyNow();
+    await copyNow();
     writeFileSync(nightly(), readFileSync(nightly()).subarray(0, 6000));
     await expect(restore()).rejects.toThrow();
     writeFileSync(nightly(), 'made-up text that is no database'.repeat(40));
@@ -462,7 +472,7 @@ describe('restoring', () => {
     const ipad = addDevice(db, 'iPad', NOW);
     const mac = addDevice(db, 'Mac', NOW);
     const { code: pairCode } = issuePairCode(db, 'Phone', NOW);
-    copyNow();
+    await copyNow();
     revokeDevice(db, ipad.deviceId, daysLater(1));
 
     expect(await restore()).toMatchObject({ revokedAgain: 1 });
@@ -475,7 +485,7 @@ describe('restoring', () => {
 
   it('says so when the file in use cannot tell who was revoked', async () => {
     addDevice(db, 'iPad', NOW);
-    copyNow();
+    await copyNow();
     const fresh = join(root, 'fresh.sqlite');
     openDb(fresh);
 

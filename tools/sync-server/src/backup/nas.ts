@@ -51,7 +51,7 @@ export async function sendToNas(options: NasOptions): Promise<NasResult> {
   if (newest === undefined) throw new CopyRefusedError('no_copy', 'there is no nightly copy yet');
   const source = join(copiesFolder, newest);
   // Checked again, because a disk can fail after the night the copy was made.
-  const { epoch, versions } = checkCopy(source);
+  const { epoch, versions } = await checkCopy(source);
   // The epoch keeps a copy of a restored server apart from one of the same day before it.
   const target = join(nas.folder, `${newest}.${epoch.slice(0, 8)}.enc`);
   const unfinished = `${target}.${randomUUID()}.tmp`;
