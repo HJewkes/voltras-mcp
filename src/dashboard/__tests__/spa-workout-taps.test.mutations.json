@@ -18,7 +18,7 @@
     {
       "name": "a touch does not start the 15 seconds over",
       "file": "src/ui/control/control-lock.ts",
-      "find": "document.addEventListener('pointerdown', waitForTouch, true);",
+      "find": "onTouch(waitForTouch);",
       "replace": "",
       "kills": [
         "the phone lock locks again 15 seconds after the last touch, and drops the question"
@@ -26,8 +26,8 @@
     },
     {
       "name": "a hidden page stays unlocked",
-      "file": "src/ui/control/control-lock.ts",
-      "find": "    if (document.visibilityState === 'hidden') lock();\n",
+      "file": "src/ui/control/lock-signals.ts",
+      "find": "    if (document.visibilityState === 'hidden') leave();\n",
       "replace": "",
       "kills": ["the phone lock locks again when the page is hidden"]
     },
