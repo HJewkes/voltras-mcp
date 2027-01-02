@@ -1,0 +1,90 @@
+end workout, with both sessions idle for hours
+
+Loan kept
+    store putSession left, ended
+    store claimUiAction left
+    store completeUiAction
+    store putSession right, ended
+    store claimUiAction right
+    store completeUiAction #2
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+    or, at a later wait
+    store putSession left, ended
+    store claimUiAction left
+    store completeUiAction
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putSession left, ended
+    store claimUiAction left
+    store completeUiAction
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left, ended" had gone out
+  handover begun, handover given up, units taken:
+    store claimUiAction left
+    store completeUiAction
+    answer: failed, end_failed
+  time limit:
+    store claimUiAction left
+    store completeUiAction
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store claimUiAction left" had gone out
+  handover begun, handover given up, units taken:
+    store completeUiAction
+    answer: failed, end_failed
+  time limit:
+    store completeUiAction
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store completeUiAction" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+    or, at a later wait
+    store putSession right, ended
+    store claimUiAction right
+    store completeUiAction #2
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putSession right, ended
+    store claimUiAction right
+    store completeUiAction #2
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right, ended" had gone out
+  handover begun, handover given up, units taken:
+    store claimUiAction right
+    store completeUiAction #2
+    answer: failed, LEASE_LOST
+  time limit:
+    store claimUiAction right
+    store completeUiAction #2
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store claimUiAction right" had gone out
+  handover begun, handover given up, units taken:
+    store completeUiAction #2
+    answer: failed, LEASE_LOST
+  time limit:
+    store completeUiAction #2
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store completeUiAction #2" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

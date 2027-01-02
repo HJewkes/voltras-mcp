@@ -1,0 +1,72 @@
+end workout, as a rep opens a set
+
+Loan kept
+    store putProgramAssignmentIfAbsent left
+    store putProgramAssignmentIfAbsent right
+    left endSet
+    store putSet left
+    store putSession left, ended
+    store putSession right, ended
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, complete_failed
+    or, at a later wait
+    store putProgramAssignmentIfAbsent left
+    left now shows: session on cable-chest-press, set open
+    answer: failed, complete_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putProgramAssignmentIfAbsent left
+    left now shows: session on cable-chest-press, set open
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putProgramAssignmentIfAbsent left" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, complete_failed
+    or, at a later wait
+    store putProgramAssignmentIfAbsent right
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putProgramAssignmentIfAbsent right
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putProgramAssignmentIfAbsent right" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSet left" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

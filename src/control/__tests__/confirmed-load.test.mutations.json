@@ -50,7 +50,7 @@
     },
     {
       "name": "the time is sent at every level",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/snapshot-builder.ts",
       "find": "state.control?.level === 'load' ? readConfirmedLoadAt(slot) : undefined",
       "replace": "readConfirmedLoadAt(slot)",
       "kills": ["the snapshot at the level workout has the time undefined"]

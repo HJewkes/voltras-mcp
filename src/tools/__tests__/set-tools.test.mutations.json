@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the stream is judged when the answer is ready, as before",
+      "file": "src/tools/set-tools.ts",
+      "find": "    const stalled = await isStreamStalledAfterSave(slot);\n    const release = describeMotorRelease(state, slot, Date.now(), stalled);\n",
+      "replace": "    const release = describeMotorRelease(state, slot);\n",
+      "kills": ["does not say the data stopped while the unit keeps sending"]
+    },
+    {
+      "name": "the stream is judged only as of when the release was asked for",
+      "file": "src/state/motor-release.ts",
+      "find": "  while (Date.now() - savedAt < MAX_FRAME_GAP_MS) {",
+      "replace": "  if (requestedAt !== undefined) return false;\n  while (Date.now() - savedAt < MAX_FRAME_GAP_MS) {",
+      "kills": [
+        "reports a stream that stopped during the save, in the same answer",
+        "reports a stream that stopped too shortly before the release to show by then"
+      ]
+    },
+    {
+      "name": "a frame queued during the save counts as a live stream",
+      "file": "src/state/motor-release.ts",
+      "find": "lastFrameAt > savedAt + QUEUED_FRAMES_MS",
+      "replace": "lastFrameAt > savedAt",
+      "kills": ["reports a stream that stopped during the save, in the same answer"]
+    },
+    {
+      "name": "a stream already stopped at the release is waited on too",
+      "file": "src/state/motor-release.ts",
+      "find": "requestedAt === undefined || isFrameStreamStalled(slot.cableRest, requestedAt)",
+      "replace": "requestedAt === undefined",
+      "kills": ["reports a stream that stopped before the release, without waiting for frames"]
+    }
+  ]
+}
