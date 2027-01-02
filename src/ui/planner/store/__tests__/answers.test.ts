@@ -129,6 +129,41 @@ describe('a change for today', () => {
     });
   });
 
+  it('shows a pair of dumbbells by the weight of one, and the old rows as unclear', async () => {
+    const source = openOn(days.workout);
+    const now = async () => (await workoutOf(source)).lifts[2]!;
+    const row = `${DAY}-3`;
+    const weight = { targetWeightLbs: 100 };
+    await storeOf(source).patchPlannedExercise(row, (old) => ({ ...old, ...weight }));
+    expect((await now()).load).toEqual({ kind: 'unclear', lbs: 100 });
+
+    const from = { rule: 'weekly_step', on: '2026-10-07', liftedLbs: 45 } as const;
+    await storeOf(source).patchPlannedExercise(row, (old) => ({
+      ...old,
+      targetLoadBasis: 'dumbbell_pair',
+      loadReason: { code: 'load_weekly_step', from },
+    }));
+
+    expect(await now()).toMatchObject({
+      load: { kind: 'known', lbs: 50, scale: 'free_weight', reads: 'each_dumbbell', from },
+      reason: { code: 'load_weekly_step', text: 'One step from what you lifted last.' },
+    });
+  });
+
+  it('gives its own reason with a load or a lift that is not the plan’s', async () => {
+    const source = openOn(days.workout);
+    const [first] = (await workoutOf(source)).lifts;
+    const row = { dayId: DAY, rowId: PRESS_ROW };
+    const to = first!.swaps[0]!.lift.exerciseId;
+    const code = async () => (await workoutOf(source)).lifts[0]!.reason?.code;
+
+    await done(source, { kind: 'swap_today', ...row, to });
+    expect(await code()).toBe('swapped_today');
+    await done(source, { kind: 'swap_today', ...row, to: null });
+    await done(source, loadOf(150, 'bar_total'));
+    expect(await code()).toBe('you_changed');
+  });
+
   it('offers no swap while nobody has said what gear there is', async () => {
     const source = openOn(days.workout);
     const { gear: _gear, ...rest } = (await storeOf(source).getTrainingProfile(LOCAL_USER_ID))!;
@@ -187,6 +222,16 @@ describe('a bodyweight', () => {
     expect(result.outcome).toBe('refused');
   });
 });
+
+const YOU_CHANGED = { code: 'you_changed', text: 'You changed this.', numbers: [] };
+const shownIds = ({ weeks }: DraftView): string[] =>
+  weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts.map(({ rowId }) => rowId)));
+
+async function rowsOfLastBlock(source: PlannerSource) {
+  const { blocks } = await view(source, { page: 'program' });
+  const { weeks } = await view(source, { page: 'block', blockId: blocks.at(-1)!.blockId });
+  return weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts));
+}
 
 describe('Build a block', () => {
   const answersOf = async (source: PlannerSource): Promise<BlockAnswers> =>
@@ -278,6 +323,29 @@ describe('Build a block', () => {
         d[0]!.lifts.find(({ lift }) => lift.exerciseId === row.lift.exerciseId)!.load.kind,
     );
     expect(planned[1]).toBe('not_set');
+  });
+
+  it('keeps with the plan why each lift has its load, as the draft said it', async () => {
+    const source = openOn(days.review);
+    const before = await draftOf(source, { startsOn: '2026-11-02' });
+    const [first, second] = before.weeks[0]!.days[0]!.lifts;
+    const to = second!.swaps[0]!.lift.exerciseId;
+    const sets = { kind: 'sets', sets: first!.sets + 1 } as const;
+    await done(source, { kind: 'edit_draft', rowId: first!.rowId, edit: sets });
+    await done(source, { kind: 'edit_draft', rowId: second!.rowId, edit: { kind: 'swap', to } });
+    const shown = await view(source, { page: 'draft' });
+    await done(source, { kind: 'approve_draft' });
+
+    const planned = await rowsOfLastBlock(source);
+    const why = ({ weeks }: DraftView) =>
+      weeks.flatMap(({ days: d }) => d.flatMap(({ lifts }) => lifts.map((one) => one.reason)));
+    const asDrafted = why(before);
+    const isOwn = why(shown).map((_, at) => shownIds(shown)[at] === second!.rowId);
+    expect(planned.map(({ reason }) => reason)).toEqual(
+      asDrafted.map((reason, at) => (isOwn[at] ? YOU_CHANGED : reason)),
+    );
+    expect(asDrafted).not.toContain(null);
+    expect(asDrafted.map((reason) => reason!.code)).toContain('easy_week_planned');
   });
 
   it('puts the chosen areas first when it is approved, and not before', async () => {
@@ -390,6 +458,11 @@ describe('the next block', () => {
     const source = openOn(days.end);
     const { draft } = await proposed(source);
     await done(source, { kind: 'approve_next_block' });
+    const why = draft.weeks.flatMap(({ days: d }) =>
+      d.flatMap(({ lifts }) => lifts.map(({ reason }) => reason)),
+    );
+    expect((await rowsOfLastBlock(source)).map(({ reason }) => reason)).toEqual(why);
+    expect(why).not.toContain(null);
     expect(await proposed(source)).toMatchObject({ isApproved: true, offers: [] });
     const { news } = await view(source, { page: 'today' });
     expect(news).toMatchObject([

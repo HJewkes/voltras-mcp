@@ -215,6 +215,7 @@ This is the leaf of the plan hierarchy: the actual prescribed exercise/sets/reps
 - `targetRepsLow` — `integer` (min 1), optional.
 - `targetRepsHigh` — `integer` (min 1), optional.
 - `targetWeightLbs` — `number` (min 0), optional. Shared bar: both cables together. Any other cable lift: one unit's setting.
+- `targetLoadBasis` — `dumbbell_each` | `dumbbell_pair`, optional. Two dumbbells only: what targetWeightLbs counts. Ask; omit if not said.
 - `targetRpe` — `number` (0–10), optional.
 - `targetRir` — `number` (0–10), optional.
 - `restSec` — `integer` (min 0), optional.

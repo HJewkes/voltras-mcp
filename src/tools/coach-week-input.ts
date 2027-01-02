@@ -18,10 +18,12 @@ import type {
   WeekProposal,
   Weekday,
 } from '../coaching/types.js';
+import { defaultLoadBasis } from '../exercises/load-basis.js';
 import { addDays, type BlockCalendar } from '../plan/block-calendar.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { droppedDayIds, WEEK_CHANGE_CODE } from '../plan/dropped-days.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
+import { eachDumbbell } from '../plan/planned-scale.js';
 import { COMMITMENT_WEEKDAYS } from '../schemas/accountability.js';
 import type { ServerState } from '../state/server-state.js';
 import {
@@ -216,7 +218,7 @@ async function readDays(
     for (const { exerciseId } of rows) {
       if (!units.has(exerciseId)) units.set(exerciseId, await readLiftUnits(state, exerciseId));
     }
-    const lifts = rows.map((row) => plannedLift(row, units.get(row.exerciseId)!));
+    const lifts = rows.map((row) => plannedLift(state, row, units.get(row.exerciseId)!));
     days.push({ dayId: id, weekday: weekdayOf(dayLabel), name, lifts });
   }
   return days;
@@ -233,8 +235,15 @@ export function weekdayOf(label: string | undefined): Weekday | null {
   return COMMITMENT_WEEKDAYS.find(isNamed) ?? null;
 }
 
-function plannedLift(row: StoredPlannedExercise, units: LiftUnits): PlannedLift {
-  const lbs = row.targetWeightLbs;
+function plannedLift(
+  { exercises }: ServerState,
+  row: StoredPlannedExercise,
+  units: LiftUnits,
+): PlannedLift {
+  const lbs = eachDumbbell(row).targetWeightLbs;
+  const exercise = exercises.getById(row.exerciseId);
+  const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
+  const isUnclear = units === 'no_unit' && isPair && row.targetLoadBasis === undefined;
   return {
     rowId: row.id,
     exerciseId: row.exerciseId,
@@ -243,7 +252,7 @@ function plannedLift(row: StoredPlannedExercise, units: LiftUnits): PlannedLift 
     repsHigh: row.targetRepsHigh ?? null,
     rir: row.targetRir ?? null,
     restSec: row.restSec ?? null,
-    weight: lbs === undefined ? null : { lbs, scale: scaleOf(row, units) },
+    weight: lbs === undefined ? null : { lbs, scale: isUnclear ? null : scaleOf(row, units) },
   };
 }
 

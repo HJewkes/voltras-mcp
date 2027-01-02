@@ -2,13 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  KeptReason,
-  LOAD_REASONS,
-  keptReason,
-  loadReason,
-  reasonFromKept,
-} from '../load-reasons.js';
+import { KeptReason } from '../../store/kept-reason.js';
+import { LOAD_REASONS, keptReason, loadReason, reasonFromKept } from '../load-reasons.js';
 
 const lifted = { lbs: 50, scale: 'each_unit' } as const;
 const EVERY = [

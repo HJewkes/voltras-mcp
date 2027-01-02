@@ -242,6 +242,68 @@ describe('the dashboard plan API (VW-1176)', () => {
   });
 });
 
+describe('who set a load (VW-1298)', () => {
+  const DUMBBELLS = 'dumbbell-bench-press';
+  const said = async (id: string) => {
+    const row = await store.getPlannedExercise(id);
+    return [row?.loadReason?.code, row?.targetLoadBasis];
+  };
+  const RULE = { code: 'load_last_block' };
+
+  it('is the coach for a new number, and nobody for a row with none', async () => {
+    const pair = { exerciseId: DUMBBELLS, targetWeightLbs: 100 };
+    const row = await create({ ...pair, targetLoadBasis: 'dumbbell_pair' });
+    const unsaid = await create(pair);
+    const none = await create({});
+
+    expect(await said(row.id)).toEqual(['coach_set', 'dumbbell_pair']);
+    expect(await said(unsaid.id)).toEqual(['coach_set', undefined]);
+    expect(await said(none.id)).toEqual([undefined, undefined]);
+  });
+
+  it('stays with the number through a write that leaves it as it was', async () => {
+    const row = { exerciseId: DUMBBELLS, targetWeightLbs: 50 };
+    await seedOldRow({ ...row, loadReason: RULE, targetLoadBasis: 'dumbbell_each' });
+
+    await create({ id: 'old', ...row, targetRepsLow: 5 });
+    await updatePlannedExercise(store, state, 'old', { targetSets: 5 });
+    expect(await said('old')).toEqual(['load_last_block', 'dumbbell_each']);
+
+    await updatePlannedExercise(store, state, 'old', { targetWeightLbs: 60 });
+    expect(await said('old')).toEqual(['you_changed', undefined]);
+  });
+
+  it('is the lifter for a row added on the dashboard', async () => {
+    const body = { exerciseId: DUMBBELLS, targetWeightLbs: 50 };
+    const { plannedExercise } = await createPlannedExercise(store, state, 't', body);
+    expect(await said(plannedExercise.id)).toEqual(['you_changed', undefined]);
+  });
+
+  it.each([
+    ['a lift not done with two dumbbells', { exerciseId: BAR, targetWeightLbs: 80 }],
+    ['a row with no weight', { exerciseId: DUMBBELLS }],
+  ])('refuses a word for the pair on %s', async (_name, fields) => {
+    const row = { workoutTemplateId: 't', orderIndex: 0, targetSets: 3, ...fields };
+    const args = { ...row, targetLoadBasis: 'dumbbell_pair' };
+    const result = await callbacks.get('plan.exercise.create')!(args);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]!.text).toContain('targetLoadBasis');
+  });
+
+  it('doubles what was lifted with the load, once the lifter says it was each unit', async () => {
+    const from = { rule: 'last_working_sets', on: '2026-02-26', liftedLbs: 80 } as const;
+    await seedOldRow({ loadReason: { ...RULE, from } });
+    const rows = [{ plannedExerciseId: 'old', targetWeightLbs: 80 }];
+
+    await call('plan.exercise.confirm_load', { exerciseId: BAR, answer: 'each_unit', rows });
+
+    expect(await store.getPlannedExercise('old')).toMatchObject({
+      targetWeightLbs: 160,
+      loadReason: { ...RULE, from: { ...from, liftedLbs: 160 } },
+    });
+  });
+});
+
 describe('what the coach reads (VW-1176)', () => {
   async function seedThreeRows(): Promise<void> {
     await create({ id: 'new', targetWeightLbs: 140 });

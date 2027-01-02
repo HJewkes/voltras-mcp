@@ -42,9 +42,9 @@ function countBarTotals(storePath: string): number {
   const db = openReadOnly(storePath);
   try {
     const version = readSchemaVersion(db);
-    if (version < 56 || version > 59) {
+    if (version < 56 || version > 60) {
       throw new Error(
-        `the store is at schema ${version}; this step only goes from 56, 57, 58 or 59 to 55`,
+        `the store is at schema ${version}; this step only goes from 56, 57, 58, 59 or 60 to 55`,
       );
     }
     const row = db
@@ -63,5 +63,11 @@ function dropScale(db: DatabaseSync): void {
   db.exec(`UPDATE planned_exercises SET target_weight_lbs = NULL
             WHERE target_weight_scale = 'bar_total'`);
   db.exec('ALTER TABLE planned_exercises DROP COLUMN target_weight_scale');
+  // An older build changes a weight and leaves these, so they would come back saying the wrong thing.
+  for (const column of ['load_reason_json', 'target_load_basis']) {
+    const columns = db.prepare(`PRAGMA table_xinfo('planned_exercises')`).all();
+    if (!columns.some(({ name }) => name === column)) continue;
+    db.exec(`ALTER TABLE planned_exercises DROP COLUMN ${column}`);
+  }
   db.exec('PRAGMA user_version = 55');
 }

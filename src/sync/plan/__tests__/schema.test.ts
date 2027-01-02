@@ -37,6 +37,11 @@ describe('a plan document', () => {
   it.each<[string, object, string]>([
     ['a missing column', { exercises: [noSets] }, 'body.exercises[0].target_sets is missing'],
     [
+      'a word for dumbbells that the store would refuse',
+      { exercises: [{ ...plan.exercises[0]!, target_load_basis: 'both' }] },
+      'target_load_basis is not what a dumbbell weight counts',
+    ],
+    [
       'a row whose parent is gone',
       { weeks: plan.weeks.slice(1) },
       'body.workouts holds a row whose',

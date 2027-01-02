@@ -1,7 +1,7 @@
 // A drafted block as the screens show it (VW-1298).
 
+import { loadReason } from '../../../coaching/load-reasons.js';
 import type { BlockDraft, BlockGoal, Reason } from '../../../coaching/types.js';
-import { reasonOf } from '../../../coaching/week-context.js';
 import { estimateSessionMinutes } from '../../../dashboard/read-models/session-pace.js';
 import { TITAN_MUSCLE_GROUPS } from '../../../exercises/muscle-map.js';
 import { COMMITMENT_WEEKDAYS } from '../../../schemas/accountability.js';
@@ -32,7 +32,7 @@ const BLOCK_NAME = { hypertrophy: 'Build muscle', strength: 'Heavier lifts' } as
 export const draftName = ({ goal, lightBlock }: DraftAsked): string =>
   lightBlock === true ? 'Light block' : BLOCK_NAME[goal];
 
-const YOU_CHANGED = reasonOf('you_changed', 'You changed this.');
+const YOU_CHANGED = loadReason('you_changed');
 
 interface Dressing {
   readonly reads: Reads;

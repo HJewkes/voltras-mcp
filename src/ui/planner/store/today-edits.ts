@@ -1,8 +1,8 @@
 // What the lifter changed for today only (VW-1298). The plan's rows are never touched: the changes
 // are kept beside them, for one workout on one date, and laid over it when Today is read.
 
+import { loadReason } from '../../../coaching/load-reasons.js';
 import type { Reason } from '../../../coaching/types.js';
-import { reasonOf } from '../../../coaching/week-context.js';
 import { LOCAL_USER_ID, type SessionStore, type StoredSet } from '../../../store/types.js';
 import type { ServerState } from '../../../state/server-state.js';
 import { logSet, todayRange } from '../../../tools/set-log-tools.js';
@@ -82,7 +82,10 @@ export async function editedDay(reads: Reads, planned: StoredDay): Promise<Edite
     const { to, load, sets } = edits.rows.get(row.id) ?? {};
     const swapped =
       to === undefined ? null : ruleLoad(await swaps.openingFor(to), reads.exercises.getById(to));
-    if (to !== undefined) reasons.set(row.id, swappedFor(liftOf(reads, row.exerciseId).name));
+    if (load !== undefined) reasons.set(row.id, loadReason('you_changed'));
+    else if (to !== undefined) {
+      reasons.set(row.id, loadReason('swapped_today', { from: row.exerciseId }));
+    }
     const set = load === undefined ? swapped : ({ kind: 'chosen', ...load } as PlanLoad);
     if (set !== null) loads.set(row.id, set);
     return {
@@ -94,9 +97,6 @@ export async function editedDay(reads: Reads, planned: StoredDay): Promise<Edite
   const day = { ...planned, rows: await Promise.all(rows) };
   return { planned, day, edits, loads, reasons, swaps };
 }
-
-const swappedFor = (name: string): Reason =>
-  reasonOf('swapped_today', `In for ${name}, today only.`);
 
 // --- answers ---
 

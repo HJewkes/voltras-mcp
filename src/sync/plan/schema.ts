@@ -3,6 +3,7 @@
 // A plan is never merged row by row. Two plans changed apart are both kept, and the lifter chooses;
 // see `choice.ts`.
 
+import { isTargetLoadBasis } from '../../store/types.js';
 import { compareText, isPlainObject } from '../document/canonical-json.js';
 import {
   check,
@@ -114,8 +115,15 @@ export function arrangePlan(body: PlanBody): PlanBody {
   };
 }
 
+const isBasis = (value: unknown): boolean => value === null || isTargetLoadBasis(value);
+
+/** The same as the store's own checks, so that a bad value is refused before it is written. */
+const OWN_CHECKS: Readonly<Partial<Record<PlanPart, Readonly<Record<string, Check>>>>> = {
+  exercises: { target_load_basis: check(isBasis, 'what a dumbbell weight counts, or null') },
+};
+
 const rows = (part: PlanPart): Check =>
-  list(rowCheck(PLAN_COLUMNS[PLAN_PARTS[part].table], { id: KEY }));
+  list(rowCheck(PLAN_COLUMNS[PLAN_PARTS[part].table], { id: KEY, ...OWN_CHECKS[part] }));
 
 const SHAPE = fields({
   program: rowCheck(PLAN_COLUMNS.training_programs),

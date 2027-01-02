@@ -102,6 +102,7 @@ import {
   type StoredWorkoutTemplate,
   type TrainingFocus,
 } from '../store/types.js';
+import { defaultLoadBasis } from '../exercises/load-basis.js';
 import { wrapHandler } from './helpers.js';
 import { assertCreateKeepsSchedule, calendarOf, datingRow } from './plan-schedule-tools.js';
 import { climbWeeksPassed } from '../analytics/lift-gap.js';
@@ -133,7 +134,8 @@ import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../plan/planned-weight-view.js';
-import { stampWeightScale } from '../plan/planned-scale.js';
+import { keptReason, loadReason } from '../coaching/load-reasons.js';
+import { stampLoadReason, stampWeightScale } from '../plan/planned-scale.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
   computeProgressionDelta,
@@ -947,7 +949,12 @@ async function createPlannedExercise(
     ...(replaced?.externalId !== undefined ? { externalId: replaced.externalId } : {}),
   };
   const units = await readLiftUnits(state, written.exerciseId);
-  const plannedExercise = stampWeightScale(written, replaced, units);
+  refuseBasis(state, input);
+  const scaled = stampWeightScale(written, replaced, units);
+  const plannedExercise = stampLoadReason(scaled, replaced, {
+    reason: keptReason(loadReason('coach_set')),
+    basis: input.targetLoadBasis,
+  });
   const refusal = validatePrescription(plannedExercise);
   if (refusal !== null) throw new ToolError('INVALID_INPUT', refusal.message, refusal.field);
   await state.store.putPlannedExercise(plannedExercise);
@@ -962,6 +969,19 @@ async function createPlannedExercise(
     warnings,
     ...(swapCheck !== null ? { swapCheck } : {}),
   };
+}
+
+/** One dumbbell or the pair is a question only where there are two. */
+function refuseBasis(
+  { exercises }: ServerState,
+  { exerciseId, targetWeightLbs, targetLoadBasis }: z.infer<typeof PlanExerciseCreateInput>,
+): void {
+  if (targetLoadBasis === undefined) return;
+  const exercise = exercises.getById(exerciseId);
+  const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
+  if (isPair && targetWeightLbs !== undefined) return;
+  const message = '`targetLoadBasis` needs a weight on a lift done with two dumbbells.';
+  throw new ToolError('INVALID_INPUT', message, 'targetLoadBasis');
 }
 
 /** The goal and rest fields as stored: an omitted kind takes the default, and learning states itself. */

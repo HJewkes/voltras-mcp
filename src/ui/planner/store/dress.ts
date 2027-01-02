@@ -4,7 +4,9 @@ import { localMidnightIso } from '../../../analytics/training-days.js';
 import { estimateSessionMinutes } from '../../../dashboard/read-models/session-pace.js';
 import { loadChange } from '../../../dashboard/read-models/load-change.js';
 import { readLastSession } from '../../../dashboard/read-models/session-previous.js';
+import { reasonFromKept } from '../../../coaching/load-reasons.js';
 import type { BlockGoal, Reason } from '../../../coaching/types.js';
+import { eachDumbbell } from '../../../plan/planned-scale.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import {
   LOCAL_USER_ID,
@@ -60,17 +62,17 @@ export async function planLift(
     repsHigh: row.targetRepsHigh ?? null,
     load,
     since: await sinceLast(reads, row, { units, load, before }),
-    // The store keeps no reason with a plan row.
-    reason: null,
+    reason: row.loadReason === undefined ? null : reasonFromKept(row.loadReason),
   };
 }
 
 /** The load as a plan row holds it, so that it is compared with last time as the plan's own is. */
 export function withWeight(row: StoredPlannedExercise, load: PlanLoad): StoredPlannedExercise {
-  const { targetWeightLbs: _lbs, targetWeightScale: _scale, ...rest } = row;
+  const { targetWeightLbs: _lbs, targetWeightScale: _scale, targetLoadBasis: _b, ...rest } = row;
   if (!('reads' in load)) return rest;
   const mark = load.scale === 'free_weight' ? {} : { targetWeightScale: load.scale };
-  return { ...rest, targetWeightLbs: load.lbs, ...mark };
+  const basis = load.reads === 'each_dumbbell' ? { targetLoadBasis: 'dumbbell_each' as const } : {};
+  return { ...rest, targetWeightLbs: load.lbs, ...mark, ...basis };
 }
 
 /** Against the last time before `before`. Not known unless both loads are, and mean the same. */
@@ -81,7 +83,7 @@ async function sinceLast(
 ): Promise<SinceLast> {
   if (!('reads' in load)) return { kind: 'not_known' };
   const last = await readLastSession(reads.liftStore, row.exerciseId, before);
-  const byLbs = last?.previous && loadChange(row, units, last.previous.sets);
+  const byLbs = last?.previous && loadChange(eachDumbbell(row), units, last.previous.sets);
   if (last === null || byLbs == null) return { kind: 'not_known' };
   if (byLbs !== 0) return { kind: 'load', byLbs };
   const by = row.targetSets - (await effortsFor(reads, row.exerciseId, last.rows)).length;

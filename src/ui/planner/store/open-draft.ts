@@ -1,6 +1,7 @@
 // The draft open in Build a block (VW-1298): the one the lifter changes, and approves or leaves.
 // Which one it is and what was changed are kept (`kept.ts`); the draft is the coach tools' own row.
 
+import { keptReason, loadReason } from '../../../coaching/load-reasons.js';
 import type { BlockDraft } from '../../../coaching/types.js';
 import type { ServerState } from '../../../state/server-state.js';
 import {
@@ -142,27 +143,40 @@ async function writeEdits(
     for (const day of asMade[at]!.days) {
       const template = templates.find(({ dayLabel }) => dayLabel === day.weekday)!;
       const planned = await store.getPlannedExercisesForTemplate(template.id);
-      for (const { rowId, pickedId } of day.rows) {
+      for (const made of day.rows) {
+        const { rowId, pickedId } = made;
         const live = planned.find(({ exerciseId }) => exerciseId === pickedId)!;
         const now = findRow([weeks[at]!], rowId)?.row;
         if (now === undefined) await store.deletePlannedExercise(live.id);
-        else if (now.isChanged) await writeRow(state, live, now);
+        else if (now.isChanged) await writeRow(state, live, { row: now, made });
       }
     }
   }
 }
 
-/** An estimate for a later week is not written, as the rules' own is not. */
+/**
+ * An estimate for a later week is not written, as the rules' own is not. A row whose sets alone were
+ * changed keeps the rules' reason for its load.
+ */
 async function writeRow(
   state: ServerState,
   { id }: StoredPlannedExercise,
-  { exerciseId, sets, load }: DraftRow,
+  { row: { exerciseId, sets, load }, made }: { row: DraftRow; made: DraftRow },
 ): Promise<void> {
   const isSet = load.kind === 'known' || load.kind === 'chosen';
   const weight = isSet ? await plannedWeightOf(state, exerciseId, load) : {};
+  const isOwn =
+    exerciseId !== made.exerciseId || (isSet && JSON.stringify(load) !== JSON.stringify(made.load));
+  const from = load.kind === 'known' ? load.from : undefined;
+  const why = isOwn ? { loadReason: keptReason(loadReason('you_changed'), from) } : {};
   await state.store.patchPlannedExercise(id, (live) => {
-    const { targetWeightLbs: _lbs, targetWeightScale: _scale, ...rest } = live;
+    const {
+      targetWeightLbs: _lbs,
+      targetWeightScale: _scale,
+      targetLoadBasis: _basis,
+      ...rest
+    } = live;
     const effort = load.kind === 'find_it' ? { targetRir: load.topSetRir } : {};
-    return { ...rest, exerciseId, targetSets: sets, ...weight, ...effort };
+    return { ...rest, exerciseId, targetSets: sets, ...weight, ...effort, ...why };
   });
 }

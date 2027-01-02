@@ -36,6 +36,7 @@ import type { AnchorSelectionReport } from './exercise-baselines.js';
 import type { FailureVerdict } from './failure-harvest.js';
 import type { AttachmentAnswers, Gear, Movement } from '../coaching/types.js';
 import type { StoredReturnClearance } from '../profile/return-clearance.js';
+import type { KeptReason } from './kept-reason.js';
 import type { SessionKind, SessionKindFilter } from './session-kind.js';
 
 /** String form of the SDK's `TrainingMode` enum (e.g. `"WeightTraining"`). */
@@ -1844,6 +1845,13 @@ export type LearnedRestBaseSourceValue = (typeof LEARNED_REST_BASE_SOURCES)[numb
 export const PLANNED_WEIGHT_SCALES = ['bar_total', 'each_unit'] as const;
 export type PlannedWeightScale = (typeof PLANNED_WEIGHT_SCALES)[number];
 
+/** What a planned weight counts on a lift done with two dumbbells (VW-1298). */
+export const TARGET_LOAD_BASES = ['dumbbell_each', 'dumbbell_pair'] as const;
+export type TargetLoadBasis = (typeof TARGET_LOAD_BASES)[number];
+
+export const isTargetLoadBasis = (value: unknown): value is TargetLoadBasis =>
+  (TARGET_LOAD_BASES as readonly unknown[]).includes(value);
+
 /** A planned exercise within a workout template (sets/reps/weight prescription). */
 export interface StoredPlannedExercise {
   id: string;
@@ -1856,6 +1864,10 @@ export interface StoredPlannedExercise {
   targetWeightLbs?: number;
   /** What `targetWeightLbs` counts. Absent means not known, never one or the other (VW-1176). */
   targetWeightScale?: PlannedWeightScale;
+  /** For a pair of dumbbells, what `targetWeightLbs` counts. Absent means not known (VW-1298). */
+  targetLoadBasis?: TargetLoadBasis;
+  /** Why the row has its load, or has none. Absent: nobody wrote it down (VW-1298). */
+  loadReason?: KeptReason;
   targetRpe?: number;
   /**
    * The reps in reserve each working set should stop at (VW-1042). The progression effort gate

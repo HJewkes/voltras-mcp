@@ -8,6 +8,7 @@ import type { Load, LoadScale } from '../../../coaching/types.js';
 import { barLiftKind } from '../../../exercises/bar-lift.js';
 import { defaultLoadBasis } from '../../../exercises/load-basis.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
+import { eachDumbbell } from '../../../plan/planned-scale.js';
 import { isLoggedSet } from '../../../store/rep-count.js';
 import type { SetHead, StoredPlannedExercise } from '../../../store/types.js';
 import { DEFAULT_STEP_LBS } from '../../../voice/weight-command.js';
@@ -18,17 +19,20 @@ const BAR_TOTAL: ReadAs = { scale: 'bar_total', reads: 'bar_total' };
 const EACH_DUMBBELL: ReadAs = { scale: 'free_weight', reads: 'each_dumbbell' };
 const WHOLE_WEIGHT: ReadAs = { scale: 'free_weight', reads: 'whole_weight' };
 
-type WeightRow = Pick<StoredPlannedExercise, 'targetWeightLbs' | 'targetWeightScale'>;
+type WeightRow = Pick<
+  StoredPlannedExercise,
+  'targetWeightLbs' | 'targetWeightScale' | 'targetLoadBasis' | 'loadReason'
+>;
 
 /** Null: nobody said, and more than one meaning fits. */
 function readingOf(
-  { targetWeightScale: scale }: WeightRow,
+  { targetWeightScale: scale, targetLoadBasis: basis }: WeightRow,
   units: LiftUnits,
   exercise: Exercise | undefined,
 ): ReadAs | null {
   if (units === 'no_unit' && exercise !== undefined) {
-    // A plan row has no word for one dumbbell or the pair.
-    return defaultLoadBasis(exercise) === 'dumbbell_each' ? null : WHOLE_WEIGHT;
+    if (defaultLoadBasis(exercise) !== 'dumbbell_each') return WHOLE_WEIGHT;
+    return basis === undefined ? null : EACH_DUMBBELL;
   }
   if (scale !== undefined) return scale === 'bar_total' ? BAR_TOTAL : EACH_UNIT;
   return units === 'one_unit' ? EACH_UNIT : null;
@@ -40,11 +44,15 @@ export function plannedLoad(
   units: LiftUnits,
   { exercise, isLater }: { exercise: Exercise | undefined; isLater: boolean },
 ): PlanLoad {
-  const lbs = row.targetWeightLbs;
+  const lbs = eachDumbbell(row).targetWeightLbs;
   if (lbs === undefined) return { kind: 'not_set' };
   const reading = readingOf(row, units, exercise);
   if (reading === null) return { kind: 'unclear', lbs };
-  return { kind: isLater ? 'projected' : 'chosen', lbs, ...reading };
+  if (isLater) return { kind: 'projected', lbs, ...reading };
+  const from = row.loadReason?.from;
+  return from === undefined
+    ? { kind: 'chosen', lbs, ...reading }
+    : { kind: 'known', lbs, ...reading, from };
 }
 
 /** What a set's load counts. Two units' rows on one bar are already one effort here. */

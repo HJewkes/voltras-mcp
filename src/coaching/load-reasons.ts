@@ -9,7 +9,8 @@ import { z } from 'zod';
 import { TITAN_MUSCLE_GROUPS, type TitanMuscleGroup } from '../exercises/muscle-map.js';
 import type { CoachNumberKey } from './numbers.js';
 import { nameOf } from './pick-lifts.js';
-import { LOAD_RULES, type Reason, type ScaledLbs } from './types.js';
+import type { KeptReason } from '../store/kept-reason.js';
+import type { Reason, ScaledLbs } from './types.js';
 import { plain } from './week-context.js';
 
 export const loadText = ({ lbs, scale }: ScaledLbs): string => {
@@ -203,20 +204,6 @@ export function loadReason<C extends LoadReasonCode>(code: C, ...[data]: DataArg
 }
 
 // --- as a plan row keeps it ---
-
-/** Why a row has its load. `from`: the sets behind a load that was worked out from sets. */
-export const KeptReason = z.object({
-  code: z.string().min(1),
-  data: z.record(z.string(), z.unknown()).optional(),
-  from: z
-    .object({
-      rule: z.enum(LOAD_RULES),
-      on: z.string().regex(/^\d{4}-\d\d-\d\d$/),
-      liftedLbs: z.number().positive(),
-    })
-    .optional(),
-});
-export type KeptReason = z.infer<typeof KeptReason>;
 
 /** `null`: a code or data this version does not know. Never another reason in its place. */
 export function reasonFromKept({ code, data = {} }: KeptReason): Reason | null {
