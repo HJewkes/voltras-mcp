@@ -101,10 +101,10 @@ test.each([
 });
 
 test.each([
-  [set(10, lb(182, 'bar_total')), set(9, lb(194, 'bar_total')), '182 for 10 to 194 lb total for 9'],
-  [set(10, lb(95)), set(10, lb(95)), '95 lb for 10, no change'],
-  [set(10, null), set(10, lb(95)), '10 reps, load not known to 95 lb for 10'],
-  [null, set(10, lb(95)), '95 lb for 10, only one known'],
+  [set(10, lb(182, 'bar_total')), set(9, lb(194, 'bar_total')), '182 × 10 to 194 lb total × 9'],
+  [set(10, lb(95)), set(10, lb(95)), '95 lb × 10, no change'],
+  [set(10, null), set(10, lb(95)), '10 reps, load not known to 95 lb × 10'],
+  [null, set(10, lb(95)), '95 lb × 10, only one known'],
   [null, null, 'not done'],
 ])('a block gain from %j to %j', (first, best, text) => {
   expect(gainWords({ lift, first, best, reason: null }).text).toBe(text);

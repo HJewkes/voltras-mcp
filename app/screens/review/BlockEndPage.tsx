@@ -45,7 +45,7 @@ export function BlockEndPage({ view }: { view: BlockEndView }) {
           ))}
         </Tiles>
         <Words isDim size={15}>
-          First top set to best top set, load for reps.
+          First top set to best top set, load × reps.
         </Words>
       </Panel>
     </Screen>
@@ -68,8 +68,14 @@ function goalsWords(goals: readonly LiftGoal[]): string {
   return `${met} of ${goals.length} goals met${unknown === 0 ? '' : `, ${unknown} not known`}`;
 }
 
+/** With too little to judge, "not done" would read as a miss. */
+function bestWords({ best, verdict }: LiftGoal): string {
+  if (best !== null) return setWords(best);
+  return VERDICTS[verdict].text === 'not known' ? 'Not known' : 'Not done';
+}
+
 function GoalPanel({ goal }: { goal: LiftGoal }) {
-  const { lift, target, best, verdict } = goal;
+  const { lift, target, verdict } = goal;
   const { text, tone } = VERDICTS[verdict];
   return (
     <Panel
@@ -79,7 +85,7 @@ function GoalPanel({ goal }: { goal: LiftGoal }) {
     >
       <View>
         <Words isTitle size={24}>
-          {best === null ? 'Not done' : setWords(best)}
+          {bestWords(goal)}
         </Words>
         <Words isDim>{`Goal: ${lbsText(target.load)} for ${target.reps}`}</Words>
       </View>

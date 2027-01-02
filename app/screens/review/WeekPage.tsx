@@ -115,6 +115,7 @@ function SettleWeek({ view: { changes, week }, taps }: { view: WeekReviewView; t
 }
 function settleWords(left: number, all: number): string {
   if (left === 0) return 'Set next week';
+  if (all === 1) return 'Yes, and set next week';
   return left === all ? `Yes to all ${left}` : `Yes to the other ${left}, and set next week`;
 }
 

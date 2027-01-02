@@ -173,6 +173,12 @@ test('a set week shows each answer and takes no more', async () => {
   expect(screen.queryByLabelText(/^Yes to|^Set/)).toBeNull();
 });
 
+test('one change is not called "all"', async () => {
+  await openWeek({ ...view, changes: view.changes.slice(0, 1) });
+
+  expect(screen.getByLabelText('Yes, and set next week')).toBeOnTheScreen();
+});
+
 test('a week with nothing to change can still be set, and says what is not known', async () => {
   const kept = [{ code: 'k', text: 'The squat stays at 186 lb total.', numbers: [] }];
   const unknowns = [{ field: 'rir', text: 'How many reps were left.' }];

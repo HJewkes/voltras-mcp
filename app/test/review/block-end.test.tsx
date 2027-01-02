@@ -24,7 +24,7 @@ describe('the end of a block', () => {
 
     expect(screen.getByText('2 of 3 goals met')).toBeOnTheScreen();
     expect(screen.getByText('Goal: 196 lb total for 8')).toBeOnTheScreen();
-    expect(screen.getByText('182 for 10 to 194 lb total for 10')).toBeOnTheScreen();
+    expect(screen.getByText('182 × 10 to 194 lb total × 10')).toBeOnTheScreen();
   });
 
   test.each(['too_little_data', 'not_measurable'] as const)(
@@ -33,7 +33,7 @@ describe('the end of a block', () => {
       await open(goalAs({ verdict, best: null }));
 
       expect(screen.getByText('not known')).toBeOnTheScreen();
-      expect(screen.getByText('Not done')).toBeOnTheScreen();
+      expect(screen.getByText('Not known')).toBeOnTheScreen();
       expect(screen.getByText('0 of 1 goals met, 1 not known')).toBeOnTheScreen();
       expect(screen.queryByText('not met')).toBeNull();
     },
@@ -47,6 +47,12 @@ describe('the end of a block', () => {
     await open(goalAs({ verdict }));
 
     expect(screen.getByText(words)).toBeOnTheScreen();
+  });
+
+  test('a missed goal with no sets towards it says so', async () => {
+    await open(goalAs({ verdict: 'missed', best: null }));
+
+    expect(screen.getByText('Not done')).toBeOnTheScreen();
   });
 
   test('a block without goals says so', async () => {

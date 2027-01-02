@@ -48,6 +48,7 @@ export function movedWords({ now, before, way }: LiftCompared): string {
 
 // --- a block's first and best top set ---
 
+/** `150 lb for 9`. */
 export const setWords = ({ load, reps }: DoneSet): string =>
   load === null ? `${count(reps, 'rep')}, load not known` : `${lbsText(load)} for ${reps}`;
 
@@ -58,13 +59,16 @@ export interface GainWords {
   readonly text: string;
   readonly isGain: boolean;
 }
+const gainSet = ({ load, reps }: DoneSet): string =>
+  load === null ? `${count(reps, 'rep')}, load not known` : `${lbsText(load)} × ${reps}`;
+
 export function gainWords({ first, best }: LiftGain): GainWords {
   if (first === null && best === null) return { text: 'not done', isGain: false };
   if (first === null || best === null) {
-    return { text: `${setWords((best ?? first)!)}, only one known`, isGain: false };
+    return { text: `${gainSet((best ?? first)!)}, only one known`, isGain: false };
   }
-  if (isSameSet(first, best)) return { text: `${setWords(best)}, no change`, isGain: false };
+  if (isSameSet(first, best)) return { text: `${gainSet(best)}, no change`, isGain: false };
   const isOneScale = first.load !== null && first.load.reads === best.load?.reads;
-  const from = isOneScale ? `${first.load.lbs} for ${first.reps}` : setWords(first);
-  return { text: `${from} to ${setWords(best)}`, isGain: true };
+  const from = isOneScale ? `${first.load.lbs} × ${first.reps}` : gainSet(first);
+  return { text: `${from} to ${gainSet(best)}`, isGain: true };
 }
