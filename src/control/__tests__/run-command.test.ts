@@ -41,7 +41,7 @@ const command = controlCommand({
 
 beforeEach(async () => {
   state = await bootstrapState(loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' }));
-  runner = new CommandRunner(state, BOOT);
+  runner = new CommandRunner(state, BOOT, 'load');
   run.mockReset().mockResolvedValue({ outcome: 'ok', result: 'first' });
 });
 
@@ -110,7 +110,7 @@ describe('one id', () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalled());
     expect(await state.store.getUiAction('tap-1')).toMatchObject({ resultStatus: 'pending' });
 
-    const restarted = new CommandRunner(state, BOOT);
+    const restarted = new CommandRunner(state, BOOT, 'load');
     expect(await submit(sent, WALL, restarted)).toEqual(report({ outcome: 'unknown' }));
     expect(run).toHaveBeenCalledOnce();
     held.end();
@@ -120,7 +120,7 @@ describe('one id', () => {
   it('reads unknown after a restart, and does not run again', async () => {
     const sent = body('tap-1');
     await submit(sent);
-    const restarted = new CommandRunner(state, 'boot-2');
+    const restarted = new CommandRunner(state, 'boot-2', 'load');
     const unknown = { actionId: 'tap-1', outcome: 'unknown' };
     expect(restarted.lookup('tap-1', WALL)).toEqual(unknown);
     expect(await submit(sent, WALL, restarted)).toEqual(report(unknown));

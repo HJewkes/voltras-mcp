@@ -24,7 +24,7 @@ let heard: ChannelEvent[];
 beforeEach(async () => {
   bench = await setUpBench();
   bench.connect('left', 'right');
-  runner = new CommandRunner(bench.state, BOOT);
+  runner = new CommandRunner(bench.state, BOOT, 'load');
   heard = [];
   hearWith((event) => void heard.push(event));
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);
@@ -140,7 +140,7 @@ describe('nothing is sent', () => {
   it('for an id an earlier server run already took', async () => {
     const sent = body('tap-1', DAY);
     await send(startWorkoutCommand(), sent);
-    runner = new CommandRunner(bench.state, BOOT);
+    runner = new CommandRunner(bench.state, BOOT, 'load');
     const report = await send(startWorkoutCommand(), sent);
     expect(report).toMatchObject({ outcome: 'unknown' });
     expect(heard).toHaveLength(1);

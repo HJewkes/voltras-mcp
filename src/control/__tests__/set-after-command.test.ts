@@ -54,6 +54,7 @@ async function setAfter(scenario: Scenario, at?: Moment, ending?: Ending) {
   const ran = scenario.run?.(bench, world) ?? tapPath(bench, scenario.path!, input);
   await vi.advanceTimersByTimeAsync(RUN_MS);
   await ran;
+  scenario.afterwards?.(bench);
   // The made-up failures of a scenario end with its command.
   vi.restoreAllMocks();
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);

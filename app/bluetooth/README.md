@@ -4,7 +4,9 @@ The only folder that uses `react-native-ble-plx`. A test fails if another one do
 it yet, and it has only run against a fake library: **never with a real unit, a phone or a
 simulator.**
 
-`createUnitManager()` gives the SDK's manager on the app's own host.
+`createUnitManager()` gives the SDK's manager on the app's own host. Only `runtime/real-units.ts` calls
+it, and only with real units switched on. A build with them off holds a stand-in and not the library
+(`bundler/real-units.js`). The SDK's own phone adapter gets the stand-in in every build.
 
 - **One library manager** serves every unit. Bluetooth starts, and iOS asks for permission, at the
   first scan or connection.

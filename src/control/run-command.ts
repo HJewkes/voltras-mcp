@@ -23,6 +23,7 @@ import { publishCommandEvent } from '../state/ui-action-event.js';
 import type { LoanRefusal, WriteLease } from '../state/write-lease.js';
 import { bindUnits } from './capture-device-handlers.js';
 import { FreshnessSchema, readFreshness, staleReason, type StaleReason } from './freshness.js';
+import { controlIncludes } from './control-level.js';
 import type { WorkoutDeps } from './workout-sessions.js';
 
 /** What a command did. `refused` promises that nothing was sent to a unit; `failed` does not. */
@@ -102,6 +103,7 @@ export class CommandRunner {
   constructor(
     private readonly state: ServerState,
     private readonly bootId: string,
+    private readonly level: DashboardControlLevel,
     private readonly commands: readonly ControlCommand[] = [],
   ) {}
 
@@ -118,6 +120,11 @@ export class CommandRunner {
     const parsed = command.body.safeParse(rawBody);
     if (!parsed.success) return { kind: 'invalid', message: parsed.error.message };
     const { actionId } = parsed.data;
+    // An app sends its commands here with no web route, which refuses this by itself (VW-1301).
+    if (!controlIncludes(this.level, command.level)) {
+      const report = { actionId, command: command.name, ...refused('control_off') };
+      return { kind: 'report', report, replayed: false };
+    }
     const requestHash = hashInput({ command: command.name, body: rawBody });
     const earlier = this.runs.get(actionId);
     if (earlier === undefined) {
@@ -321,7 +328,13 @@ function failedBy(err: unknown): CommandResult {
   return { outcome: 'failed', error: code, message };
 }
 
-type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open' | 'connecting';
+type RefusalCode =
+  | StaleReason
+  | LoanRefusal
+  | 'control_off'
+  | 'not_recorded'
+  | 'set_open'
+  | 'connecting';
 
 const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
@@ -330,6 +343,7 @@ const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   set_changed: 'a set closed since this screen was drawn; read the snapshot again',
   screen_too_old: 'this screen is too old to act on; read the snapshot again',
   set_open: 'Finish the set first.',
+  control_off: 'this command is switched off',
   engaged: 'a cable may be loaded',
   transferring: 'the units are being handed to another coach session',
   command_in_flight: 'the coach is changing something',
@@ -339,6 +353,6 @@ const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   not_recorded: 'the command could not be recorded, so it was not run',
 };
 
-function refused(error: RefusalCode): CommandResult {
+function refused(error: RefusalCode): Extract<CommandResult, { outcome: 'refused' }> {
   return { outcome: 'refused', error, message: REFUSALS[error] };
 }

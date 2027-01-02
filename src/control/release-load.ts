@@ -8,7 +8,7 @@
 
 import { randomUUID } from '../host/ids.js';
 
-import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } from '../config.js';
+import type { Config, DashboardControlLevel } from '../config.js';
 import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
@@ -20,6 +20,7 @@ import type { RestNext } from './rest-next.js';
 import type { WorkoutOffer } from './start-workout.js';
 import type { OfferedLoad } from './offered-load.js';
 import type { TodaysWorkout } from '../dashboard/read-models/todays-workout.js';
+import { controlIncludes } from './control-level.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
 
 export interface ReleaseLoadReport {
@@ -78,7 +79,7 @@ export function createDashboardControl(
     releaseLoad: () => releaseLoad(state),
     mayBeLoaded: () => mayAnyUnitBeLoaded(state),
     connecting: () => state.connecting ?? null,
-    commands: new CommandRunner(state, bootId, commands),
+    commands: new CommandRunner(state, bootId, config.dashboardControl, commands),
     nextExercise,
     workoutOffer: () => (isWorkoutOn ? readWorkout() : Promise.resolve(null)),
     todaysWorkout,
@@ -87,14 +88,6 @@ export function createDashboardControl(
     unfinishedWorkout: () => (isWorkoutOn ? readUnfinished() : Promise.resolve(null)),
     skippableExercise: skippable,
   });
-}
-
-/** Whether `level` switches on what `needed` names. Each level includes the ones before it. */
-export function controlIncludes(
-  level: DashboardControlLevel,
-  needed: Exclude<DashboardControlLevel, 'off'>,
-): boolean {
-  return DASHBOARD_CONTROL_LEVELS.indexOf(level) >= DASHBOARD_CONTROL_LEVELS.indexOf(needed);
 }
 
 /**

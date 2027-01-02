@@ -60,30 +60,48 @@ Check the same list. The `ios/` folder these commands make is not committed, and
 
 These run on any computer:
 
-| Command                | What it does                                                   |
-| ---------------------- | -------------------------------------------------------------- |
-| `npm test`             | Tests, drawn with native parts                                 |
-| `npm run typecheck`    | Types                                                          |
-| `npm run lint`         | Lint, with the repository's confidentiality rule               |
-| `npm run format`       | Formats the files                                              |
-| `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser        |
-| `npm run check:shared` | Bundles a shared screen and checks it has one React            |
-| `npm run check:store`  | The store and whole workouts on the app's SQLite, in a browser |
-| `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle       |
+| Command                    | What it does                                                   |
+| -------------------------- | -------------------------------------------------------------- |
+| `npm test`                 | Tests, drawn with native parts                                 |
+| `npm run typecheck`        | Types                                                          |
+| `npm run lint`             | Lint, with the repository's confidentiality rule               |
+| `npm run format`           | Formats the files                                              |
+| `npm run bundle`           | Builds for iOS, compiled for the phone, and the browser        |
+| `npm run check:shared`     | Bundles a shared screen and checks it has one React            |
+| `npm run check:real-units` | Checks that real units are off in every build, after bundle    |
+| `npm run check:store`      | The store and whole workouts on the app's SQLite, in a browser |
+| `npm run photograph`       | Pictures of the browser build in `photos/`, after bundle       |
 
 `photograph` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
 these shows that the app runs on a phone.
 
-Run `bundle`, `check:shared` and `check:store` one after the other. NativeWind keeps one styles file per
-platform, and builds at the same time overwrite it.
+Run `bundle`, `check:shared`, `check:real-units` and `check:store` one after the other. NativeWind keeps one
+styles file per platform, and builds at the same time overwrite it.
 
 ## The engine
 
-`runtime/` starts and stops what `../src` does on the server, with no screen and on practice units only.
+`runtime/` starts and stops what `../src` does on the server with no screen.
 `startRuntime` opens the database and connects nothing. `stopRuntime` saves an open set, ends the links
 and closes the database; the workout stays open in it. `check:store` runs a whole workout this way, with
 a restart halfway. It gives the engine's state, the units (`units.ts`) and what became of them when the
 app was left (`leaving.ts`). A sync joins through `SyncParts`.
+
+## Real units
+
+`real-units.json` is the switch, and it says `off`. It is read as the app is built. No setting, link or
+environment variable changes it, and CI fails on any other committed value.
+
+| Level     | Units    | What the app can do                                             |
+| --------- | -------- | --------------------------------------------------------------- |
+| `off`     | Practice | Everything, on made-up units. No Bluetooth library in the build |
+| `workout` | Real     | Connect, start, next, skip, end and release. No load buttons    |
+| `load`    | Real     | The same, and the planned load and one step up or down          |
+
+Any other value counts as `off`. Release is there at every level, and a guided load at none. The level
+is in the log when the app starts.
+
+For a bench visit, change the value on that Mac, build, and do not commit it. `npm run check:real-units`
+then fails, as it should.
 
 ## How shared code works
 
