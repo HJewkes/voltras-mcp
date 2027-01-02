@@ -510,9 +510,9 @@ function seedSyncRows(db: DatabaseSync): void {
   };
   insert('sync_docs', 'workout', FIXTURE_SESSION_ID, 'version-1', 'a'.repeat(64));
   insert('sync_sending', 'workout', FIXTURE_SESSION_ID, '{"versionId":"version-2"}');
-  insert('sync_parked', 'workout', 'sess-parked', '[{"versionId":"version-9"}]', 'missing');
+  insert('sync_parked', 'workout', 'sess-parked', '[{"versionId":"version-9"}]', 'missing', null);
   insert('sync_deletions', 'workout', FIXTURE_SESSION_ID, 'set', 'set-deleted', AT);
   insert('sync_notes', 'version-3', 0, 'workout', FIXTURE_SESSION_ID, '{"at":["session"]}', null);
   insert('sync_tidy', FIXTURE_EXERCISE_ID);
-  insert('sync_state', 1, 'epoch-1', 42);
+  insert('sync_state', 'workout', 'epoch-1', 42);
 }
