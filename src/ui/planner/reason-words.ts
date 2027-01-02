@@ -31,7 +31,7 @@ const SHORT: Readonly<Record<string, (lifted: Lifted) => string>> = {
   lift_gap: () => 'Lighter after time off this lift.',
   lift_gap_climb: () => 'Climbing back on this lift.',
   load_waits_for_pain: () => 'It hurt last time. No weight added.',
-  ramp_by_tier: () => 'Set again each week.',
+  ramp_by_tier: () => 'Loads are set again each week.',
   easy_week_planned: () => 'Easy week.',
   easy_week_next: () => 'Easy week next.',
   rep_added: () => 'One more rep first.',
